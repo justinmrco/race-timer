@@ -17,4 +17,9 @@ try {
   if (Number.isFinite(saved.session)) prefs.session = saved.session;
   for (const k of ['queue', 'past'] as const) if (Array.isArray(saved[k])) prefs[k] = saved[k].filter(isScramble);
 } catch { /* start with defaults */ }
+/** Another tab saved its settings: take over what you typed or picked there, so this tab cannot undo it. */
+export function adopt(text: string | null) {
+  try { const other = JSON.parse(text ?? ''); prefs.names = cleanNames(other.names); if (Array.isArray(other.picks)) prefs.picks = other.picks.filter((p: unknown) => typeof p === 'string'); return true; } catch { return false; }
+}
+export const PREFS_KEY = KEY;
 export const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* storage blocked */ } };

@@ -28,9 +28,9 @@ export class DrillView {
   private draw(top = false) {
     const $ = <T extends HTMLElement>(s: string) => this.dialog.querySelector<T>(s)!, all = this.drills(), list = casesOf(this.set), mine = this.mine(), slow = this.slowest();
     const done = list.filter((c) => score(c.name, all).count).length, focused = (document.activeElement as HTMLElement | null)?.dataset?.case;
-    $('h2').textContent = !done ? `Practise ${this.set}` : slow.length < 5 ? `${done} of ${list.length} cases tried` : `Slowest: ${slow[0].slice(4)}, ${slow[1].slice(4)} and ${slow[2].slice(4)}`;
+    $('h2').textContent = !done ? `Practice ${this.set}` : slow.length < 5 ? `${done} of ${list.length} cases tried` : `Slowest: ${slow[0].slice(4)}, ${slow[1].slice(4)} and ${slow[2].slice(4)}`;
     $('.about').textContent = `${this.set === 'PLL' ? 'Stop when the cube is solved.' : 'Stop when the top is all yellow.'} New and slow cases come up more often. These times stay out of your sessions and averages.`;
-    $('[data-do=start]').textContent = mine.length ? `Practise ${mine.length === 1 ? mine[0] : `these ${mine.length}`}` : `Practise all ${list.length}`;
+    $('[data-do=start]').textContent = mine.length ? `Practice ${mine.length === 1 ? mine[0] : `these ${mine.length}`}` : `Practice all ${list.length}`;
     $('[data-do=slow]').hidden = slow.length < 5;
     $('[data-do=clear]').hidden = !mine.length;
     this.dialog.querySelectorAll<HTMLElement>('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.set === this.set)));

@@ -2,7 +2,7 @@ import '@fontsource-variable/anybody/wdth.css';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import { cubeSvg, VIEWS } from './cube';
-import { prefs, savePrefs } from './prefs';
+import { adopt, prefs, PREFS_KEY, savePrefs } from './prefs';
 import * as scrambles from './scrambles';
 import { average, format, bestAverage, mean, needed, parseTime, remark, value, type Penalty, type Solve } from './stats';
 import * as store from './store';
@@ -46,7 +46,13 @@ const deck = () => practice?.deck ?? scrambles;
 const pool = () => (practice ? drills.filter((s) => s.drill?.startsWith(practice!.deck.set)) : solves);
 const everything = () => [...solves, ...drills];
 const inSession = () => { const id = practice?.session ?? prefs.session; return pool().filter((s) => s.session === id); };
-async function load() { const all = await store.loadSolves(); solves = all.filter((s) => !s.drill); drills = all.filter((s) => s.drill); }
+async function load() {
+  // A solve saved while reading would be missing from the answer, so read again until nothing changed.
+  let all: Solve[], before: Promise<unknown>;
+  do { before = saving; await before; all = await store.loadSolves(); } while (before !== saving);
+  solves = all.filter((s) => !s.drill); drills = all.filter((s) => s.drill);
+}
+const count = (n: number, word = 'solve') => `${n} ${word}${n === 1 ? '' : 's'}`;
 const sessionName = (id: number) => prefs.names[id] ?? `Session ${sessions().indexOf(id) + 1}`;
 const sessions = () => [...new Set([...solves.map((s) => s.session), prefs.session])].sort((a, b) => a - b);
 const bestOf = (list: Solve[]) => list.reduce((b, s) => Math.min(b, value(s)), Infinity);
@@ -162,13 +168,13 @@ function draw() {
     .map((cs) => `<i class="${near(cs) ? 'near' : ''}" style="left:${at(cs) * 100}%">${cs / 100}</i>`).join('');
 
   const marks: [number, string, string][] = [];
-  if (Number.isFinite(best)) marks.push([best, 'Best', 'r']);
+  if (Number.isFinite(best)) marks.push([best, 'Best', at(best) * width < 80 ? '' : 'r']); // no room on its left: write on the right
   if (avg !== null && list.length > 1) marks.push([avg, 'Average', '']);
   $('#marks').innerHTML = marks.map(([cs, name, c]) => `<div class="mark ${c}" data-cs="${cs}" style="left:${at(cs) * 100}%">${name}<b>${format(cs)}</b></div>`).join('');
 
   const n = selected ? list.indexOf(selected) + 1 : 0;
   $('#quit').hidden = !practice;
-  $('#session').textContent = `${practice ? `${practice.deck.set} practice` : sessionName(prefs.session)}, ${list.length} ${list.length === 1 ? 'solve' : 'solves'}`;
+  $('#session').textContent = `${practice ? `${practice.deck.set} practice` : sessionName(prefs.session)}, ${count(list.length)}`;
   $('#rival').textContent = RIVALS[prefs.ghost];
   $('#say').textContent = selected ? `Solve ${n}, ${format(value(selected))}${selected.pen === '+2' ? ' with +2' : ''}${selected.drill ? `, ${selected.drill}` : ''}. ${selected.scramble}` : '';
   $('#edit').classList.toggle('has', !!selected);
@@ -330,7 +336,7 @@ function startPractice(set: CaseSet, names: string[]) {
   refill();
 }
 function stopPractice() { leavePractice(); select(inSession().at(-1)); }
-function setSplits(on: boolean) { prefs.splits = on; savePrefs(); draw(); toast(on ? 'Splits are on. Tap after cross, F2L and OLL, then once more to stop' : 'Splits are off'); }
+function setSplits(on: boolean) { prefs.splits = on; savePrefs(); draw(); if (!splitsWindow.open) toast(on ? 'Splits are on. Tap after cross, F2L and OLL, then once more to stop' : 'Splits are off'); }
 const namer = $<HTMLDialogElement>('#namer'), nameBox = $<HTMLInputElement>('#name');
 function nameSession() { if (timer.busy || windowOpen()) return; nameBox.value = prefs.names[prefs.session] ?? ''; namer.returnValue = ''; namer.showModal(); nameBox.select(); }
 namer.onclose = () => {
@@ -362,9 +368,8 @@ async function addExtra(extra: Omit<Solve, 'id'>[]) {
 }
 /** Reads the saved solves again, keeping your place. */
 async function refresh() {
-  await saving;
-  const at = selected?.id;
   await load();
+  const at = selected?.id;
   if (!practice && !inSession().length && solves.length) { prefs.session = solves.at(-1)!.session; savePrefs(); }
   selected = inSession().find((s) => s.id === at) ?? inSession().at(-1);
   if (!timer.busy) draw();
@@ -383,7 +388,7 @@ function drawAuto() {
 async function autoClick() {
   try {
     if (auto.state === 'ask') await auto.resume(); else await auto.choose();
-    if ((auto.state as string) === 'on') toast(`${everything().length} solves saved to your file. New ones are added by themselves`);
+    if ((auto.state as string) === 'on') toast(`${count(everything().length)} saved to your file. New ones are added by themselves`);
   } catch (e) { if ((e as Error).name !== 'AbortError') { console.error(e); toast((e as Error).message); } }
 }
 
@@ -401,7 +406,7 @@ $<HTMLInputElement>('#file').onchange = async (e) => {
     const text = await file.text(), extra = readBackup(text, everything());
     mergeNames(readNames(text));
     await addExtra(extra);
-    toast(extra.length ? `${extra.length} solves added` : 'Nothing new in that backup');
+    toast(extra.length ? `${count(extra.length)} added` : 'Nothing new in that backup');
   } catch (err) {
     console.error(err);
     toast((err as Error).message);
@@ -432,11 +437,10 @@ let newVersion: (() => void) | undefined;
 function commands(): Command[] {
   const all = sessions();
   return [
-    { name: 'Start a new session', run: () => { if (solves.some((s) => s.session === prefs.session)) goSession(Date.now()); else toast('This session is already empty'); } },
-    { name: `Name this session`, hint: prefs.names[prefs.session] ?? '', run: nameSession },
-    ...(practice ? [{ name: 'Stop practice', hint: 'back to your solves', run: stopPractice }] : []),
-    { name: 'Practise PLL', hint: '21 cases', run: () => openPractice('PLL') },
-    { name: 'Practise OLL', hint: '57 cases', run: () => openPractice('OLL') },
+    { name: 'Start a new session', run: () => { if (solves.some((s) => s.session === prefs.session)) goSession(Date.now()); else if (practice) stopPractice(); else toast('This session is already empty'); } },
+    practice ? { name: 'Stop practice', hint: 'back to your solves', run: stopPractice } : { name: 'Name this session', hint: prefs.names[prefs.session] ?? '', run: nameSession },
+    { name: 'Practice PLL', hint: '21 cases', run: () => openPractice('PLL') },
+    { name: 'Practice OLL', hint: '57 cases', run: () => openPractice('OLL') },
     { name: 'See your splits', hint: 'cross, F2L, OLL, PLL', run: openSplits },
     { name: prefs.splits ? 'Turn splits off' : 'Turn splits on', hint: 'tap after each stage', run: () => setSplits(!prefs.splits) },
     { name: 'Type a time', hint: 'from another timer', run: () => setTyping(true) },
@@ -461,7 +465,7 @@ function commands(): Command[] {
     { name: 'Import a backup', hint: 'load file', run: () => $<HTMLInputElement>('#file').click() },
     ...all.map((id, i) => {
       const own = solves.filter((s) => s.session === id);
-      return { name: prefs.names[id] ? `Go to ${prefs.names[id]}` : `Go to session ${i + 1}`, hint: `session ${i + 1}, ${new Date(own[0]?.at ?? id).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${own.length} solves`, run: () => goSession(id) };
+      return { name: prefs.names[id] ? `Go to ${prefs.names[id]}` : `Go to session ${i + 1}`, hint: `session ${i + 1}, ${new Date(own[0]?.at ?? id).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${count(own.length)}`, run: () => goSession(id) };
     }).reverse().filter((_, i) => practice || all[all.length - 1 - i] !== prefs.session),
   ];
 }
@@ -499,6 +503,7 @@ function press(t: number, from: 'key' | 'pointer', stop = false) {
   if (timer.held || timer.locked) return;
   source = from;
   const wasRunning = timer.phase === 'run';
+  if (!wasRunning && practice && !deck().current()) return toast('Wait a moment, the scramble is still coming'); // without it there is no case to time
   timer.down(t, stop);
   if (timer.phase === 'run') { drawPegs(timer.splits); drawState(); } // a stage mark
   if (wasRunning || !timer.held) return;
@@ -596,6 +601,7 @@ draw();
 refill();
 requestAnimationFrame(frame);
 const update = registerSW({ onNeedRefresh: () => { newVersion = () => void update(true); toast('A new version is ready', 'Reload', newVersion, true); } });
+addEventListener('storage', (e) => { if (e.key === PREFS_KEY && adopt(e.newValue) && !timer.busy) draw(); });
 if (otherTabs) otherTabs.onmessage = () => void refresh(); // the timer is open twice: show what the other one saved
 $('#auto').onclick = () => void autoClick();
 void auto.start().catch(console.error);

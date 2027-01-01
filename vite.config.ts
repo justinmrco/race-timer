@@ -13,7 +13,7 @@ export default defineConfig({
       manifest: {
         name: 'Race cube timer',
         short_name: 'Race timer',
-        description: 'A quiet 3x3 timer where every solve is a race along a track.',
+        description: 'A playful 3x3 timer where every solve is a race along a track.',
         display: 'standalone',
         background_color: '#ffd92e',
         theme_color: '#ff6f9c',

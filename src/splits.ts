@@ -59,6 +59,6 @@ export class SplitsView {
     const most = list.reduce((a, b) => (b.room > a.room ? b : a));
     $('h2').textContent = most.room < 10 ? 'Your stages are all very steady' : `Work on ${most.name} first`;
     $('.about').textContent = (most.room < 10 ? '' : `Your good ones are ${format(most.room)} faster than your average, more than in any other stage. `) + `If every stage went like a good one, you would average ${format(list.reduce((a, s) => a + s.good, 0))}.`;
-    $('.body').innerHTML = stageBar(list.map((s) => s.avg)) + `<table><tr><th>Stage</th><th>Average</th><th>Of the solve</th><th>Good one</th><th>Best</th></tr>${list.map((s) => `<tr><td>${s.name}</td><td><b>${format(s.avg)}</b></td><td>${Math.round(s.share * 100)}%</td><td>${format(s.good)}</td><td>${format(s.best)}</td></tr>`).join('')}</table><p class="how">From your last ${count} solves with splits. One in four goes at least as well as a good one.</p>`;
+    $('.body').innerHTML = stageBar(list.map((s) => s.avg)) + `<table><tr><th>Stage</th><th>Average</th><th>Of the solve</th><th>Good one</th><th>Best</th></tr>${list.map((s) => `<tr><td>${s.name}</td><td><b>${format(s.avg)}</b></td><td>${Math.round(s.share * 100)}%</td><td>${format(s.good)}</td><td>${format(s.best)}</td></tr>`).join('')}</table><p class="how">From your last ${count} solves with splits. One in four goes at least as well as a good one.${this.on() ? ` ${how}` : ''}</p>`;
   }
 }
