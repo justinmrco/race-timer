@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Race cube timer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ff6f9c">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+</head>
+<body>
+<div id="fill"></div>
+<header>
+  <button id="session" title="Change session"></button>
+  <span><button id="auto" hidden></button><button id="progress">Progress</button><button id="focus" aria-pressed="false" title="Hide everything but the essentials">Focus</button><button id="open">Search <kbd>Ctrl K</kbd></button></span>
+</header>
+<main>
+  <section id="scr"><button id="moves" title="Show or hide the scrambled cube"></button><button id="net" title="Turn the cube around" hidden></button></section>
+  <section id="time"><div id="num" role="timer"></div><p id="line"></p></section>
+  <section id="track" aria-label="Solves in this session"><div id="ticks" aria-hidden="true"></div><div id="marks"></div><ol></ol><svg id="cube" viewBox="0 0 44 44" aria-hidden="true"></svg></section>
+  <section id="foot">
+    <div id="edit"><p id="say" aria-live="polite"></p><div><button id="p2">+2</button><button id="dnf">DNF</button><button id="del">Delete</button></div></div>
+    <dl id="stats"></dl>
+  </section>
+</main>
+<dialog id="palette" aria-label="Search actions"><input id="q" type="text" placeholder="What do you want to do?" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="list" aria-label="Search actions"><ul id="list" role="listbox"></ul></dialog>
+<dialog id="chart" aria-label="Progress"></dialog>
+<div id="toast" role="status"><span></span><button></button></div>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

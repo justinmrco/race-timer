@@ -1,0 +1,429 @@
+import '@fontsource-variable/anybody/wdth.css';
+import './style.css';
+import { registerSW } from 'virtual:pwa-register';
+import { cubeSvg, VIEWS } from './cube';
+import { prefs, savePrefs } from './prefs';
+import * as scrambles from './scrambles';
+import { average, format, bestAverage, mean, needed, remark, value, type Penalty, type Solve } from './stats';
+import * as store from './store';
+import { readBackup, toBackup } from './backup';
+import { AutoSave } from './autosave';
+import { ProgressView } from './progressView';
+import { HOLD_MS, Timer } from './timer';
+
+const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const body = document.body;
+/** On by choice, even when Windows has animations off. Ctrl+K turns them off. */
+const moving = () => prefs.motion;
+const COLOURS = ['#fff', '#ff4b3e', '#19c46b', '#4d8dff', '#ffd92e', '#ff8b1f', '#19c46b', '#fff', '#ff4b3e'];
+const PARKED = 0.36; // where the cube waits on an empty track
+const CUBE_ART = '<rect width="44" height="44" rx="7" fill="#1d1238"/>' + COLOURS.map((c, i) => `<rect x="${4 + (i % 3) * 12.5}" y="${4 + Math.floor(i / 3) * 12.5}" width="11" height="11" rx="2.5" fill="${c}"/>`).join('');
+const SHOWN = 60; // dots on the track
+
+let solves: Solve[] = [];
+let selected: Solve | undefined;
+let editing = false;
+let progress = 0; // how far along the track the cube is, 0 to 1
+let scale = 2000; // hundredths of a second across the whole track
+
+const inSession = () => solves.filter((s) => s.session === prefs.session);
+const sessions = () => [...new Set([...solves.map((s) => s.session), prefs.session])].sort((a, b) => a - b);
+const bestOf = (list: Solve[]) => list.reduce((b, s) => Math.min(b, value(s)), Infinity);
+/** Where a solve ended on the track. A DNF keeps the time it stopped at. */
+const finish = (s: Solve) => (s.pen === 'DNF' ? s.cs : value(s));
+
+// Saving: one change at a time, in order, so an edit never overtakes the solve it belongs to.
+const otherTabs = 'BroadcastChannel' in window ? new BroadcastChannel('race-timer') : null;
+let saving: Promise<unknown> = Promise.resolve();
+const save = (job: () => Promise<unknown>) => {
+  saving = saving.then(job).then(() => { otherTabs?.postMessage('changed'); void auto.save(); }).catch((e) => { console.error(e); toast('That change could not be saved. Export a backup to be safe.', 'Export', exportBackup); });
+};
+
+/* ---------- drawing ---------- */
+let shown = '';
+function setTime(text: string) {
+  if (text === shown) return;
+  shown = text;
+  $('#num').innerHTML = [...text].map((c) => (/[.:]/.test(c) ? `<b>${c}</b>` : `<i>${c}</i>`)).join('');
+}
+
+function roll() {
+  const w = $('#track').clientWidth, x = progress * w, angle = (x / 44) * 90;
+  const centre = (44 / Math.SQRT2) * Math.sin(Math.PI / 4 + ((angle % 90) * Math.PI) / 180);
+  $('#cube').style.transform = `translate(${x - 22}px,${92 - centre - 22}px) rotate(${angle}deg)`;
+  $('#fill').style.transform = `translateX(${(progress - 1) * 100}%)`;
+  document.querySelectorAll<HTMLElement>('.mark').forEach((m) => m.classList.toggle('past', progress * scale > Number(m.dataset.cs)));
+}
+
+function inspectLine(now: number) {
+  const s = (now - timer.inspectedAt) / 1000;
+  return s < 8 ? 'Inspecting. Hold Space when you are ready' : s < 12 ? '8 seconds used' : s < 15 ? '12 seconds used, get ready' : s < 17 ? 'Late start: +2' : 'Too late: this solve will be a DNF';
+}
+
+function drawState() {
+  const held = timer.held, ready = held && timer.ready(performance.now());
+  body.classList.toggle('hold', held && !ready);
+  body.classList.toggle('ready', ready);
+  body.classList.toggle('run', timer.phase === 'run');
+  body.classList.toggle('inspect', timer.phase === 'inspect');
+  if (timer.phase !== 'inspect') body.classList.remove('late');
+  $('#line').textContent = timer.phase === 'run' ? '' : ready ? 'Let go to start' : held ? 'Keep holding'
+    : timer.phase === 'inspect' ? inspectLine(performance.now())
+    : selected ? remark(selected, inSession()) : 'Hold Space to solve, or tap it to inspect first';
+}
+
+let side: keyof typeof VIEWS = 'front';
+function turnCube() {
+  side = side === 'front' ? 'back' : 'front';
+  drawScramble();
+  if (moving()) $('#net svg').animate([{ transform: 'rotate(-35deg) scale(.8)' }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(.3,1.7,.5,1)' });
+}
+
+function drawScramble(failed = false) {
+  const s = scrambles.current();
+  $('#moves').textContent = s || (failed ? 'No scramble. Click to try again' : 'Mixing a scramble');
+  $('#net').hidden = !prefs.net || prefs.focus || !s;
+  if (s) $('#net').innerHTML = cubeSvg(s, side);
+}
+
+function draw() {
+  const list = inSession(), values = list.map(value), avg = mean(values), best = bestOf(solves);
+  scale = Math.max((avg ?? (Number.isFinite(best) ? best * 1.25 : 1400)) * 1.45, 300);
+  const at = (cs: number) => Math.min(0.98, cs / scale);
+
+  // Dots hang under the spot where each solve finished, stacking where they would touch.
+  const width = $('#track').clientWidth, rows: number[][] = [];
+  const dots = list.slice(-SHOWN).map((s) => {
+    const x = at(finish(s)) * width;
+    let row = 0;
+    while (rows[row]?.some((q) => Math.abs(q - x) < 23)) row++;
+    (rows[row] ??= []).push(x);
+    return { s, x, row };
+  });
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b), q = (p: number) => sorted[Math.floor((sorted.length - 1) * p)];
+  const speed = (s: Solve) => (s.pen === 'DNF' ? 'dnf' : sorted.length < 5 ? '' : value(s) <= q(0.25) ? 'fast' : value(s) >= q(0.75) ? 'slow' : '');
+  const gap = Math.min(23, ($('#track').clientHeight - 128) / Math.max(1, rows.length - 1));
+  $('#track ol').innerHTML = dots.map(({ s, x, row }) =>
+    `<li class="${s === selected ? 'sel' : ''} ${speed(s)}" style="left:${x}px;top:${103 + row * gap}px${s === selected ? ';z-index:1' : ''}"><button data-i="${list.indexOf(s)}" title="${format(value(s))}" aria-label="Solve ${list.indexOf(s) + 1}, ${format(value(s))}"></button></li>`).join('');
+
+  const step = scale > 12000 ? 3000 : scale > 6000 ? 1000 : scale > 1200 ? 500 : 100;
+  const near = (cs: number) => [best, avg].some((m) => m !== null && Math.abs(at(m) - at(cs)) < 0.03);
+  $('#ticks').innerHTML = Array.from({ length: Math.floor((scale * 0.98) / step) }, (_, i) => (i + 1) * step)
+    .map((cs) => `<i class="${near(cs) ? 'near' : ''}" style="left:${at(cs) * 100}%">${cs / 100}</i>`).join('');
+
+  const marks: [number, string, string][] = [];
+  if (Number.isFinite(best)) marks.push([best, 'Best', 'r']);
+  if (avg !== null && list.length > 1) marks.push([avg, 'Average', '']);
+  $('#marks').innerHTML = marks.map(([cs, name, c]) => `<div class="mark ${c}" data-cs="${cs}" style="left:${at(cs) * 100}%">${name}<b>${format(cs)}</b></div>`).join('');
+
+  const n = selected ? list.indexOf(selected) + 1 : 0;
+  $('#session').textContent = `Session ${sessions().indexOf(prefs.session) + 1}, ${list.length} ${list.length === 1 ? 'solve' : 'solves'}`;
+  $('#say').textContent = selected ? `Solve ${n}, ${format(value(selected))}${selected.pen === '+2' ? ' with +2' : ''}. ${selected.scramble}` : '';
+  $('#edit').classList.toggle('has', !!selected);
+  $('#p2').setAttribute('aria-pressed', String(selected?.pen === '+2'));
+  $('#dnf').setAttribute('aria-pressed', String(selected?.pen === 'DNF'));
+  body.classList.toggle('edit', editing && !!selected);
+  body.classList.toggle('focus', prefs.focus);
+  body.classList.toggle('still', !moving());
+  $('#focus').setAttribute('aria-pressed', String(prefs.focus));
+  $('#stats').innerHTML = [values.length < 5 ? ['First average of 5 in', needed(values), ''] : ['To beat your best average of 5', needed(values), 'on your next solve'], ...[5, 12, 100].map((n) => {
+    const top = bestAverage(values, n);
+    return [`Average of ${n}`, format(average(values, n)), top === null ? `after ${n} solves` : `best ${format(top)}`];
+  })].map(([k, v, sub]) => `<div><dt>${k}</dt><dd>${v}</dd><dd class="sub">${sub || '&nbsp;'}</dd></div>`).join('');
+
+  if (timer.phase === 'idle') {
+    setTime(selected ? format(value(selected)) : '0.00');
+    progress = selected ? at(finish(selected)) : PARKED;
+    roll();
+  }
+  drawState();
+}
+
+let toastTimer = 0;
+function toast(text: string, action = '', run?: () => void, sticky = false) {
+  const el = $('#toast'), b = $<HTMLButtonElement>('#toast button');
+  $('#toast span').textContent = text;
+  b.hidden = !action;
+  b.textContent = action;
+  b.onclick = () => { el.classList.remove('on'); run?.(); };
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  if (!sticky) toastTimer = window.setTimeout(() => el.classList.remove('on'), 7000);
+}
+
+let partyTimer = 0;
+function party() {
+  body.classList.add('pb');
+  clearTimeout(partyTimer);
+  partyTimer = window.setTimeout(() => body.classList.remove('pb'), 2600);
+  if (!moving()) return;
+  const from = $('#cube').getBoundingClientRect();
+  for (let i = 0; i < 36; i++) {
+    const bit = document.createElement('div');
+    bit.className = 'bit';
+    Object.assign(bit.style, { left: `${from.x + 13}px`, top: `${from.y + 13}px`, background: COLOURS[i % 9] });
+    body.append(bit);
+    const x = (Math.random() - 0.5) * innerWidth * 0.8, up = 120 + Math.random() * innerHeight * 0.5, spin = Math.random() * 900 - 450;
+    bit.animate([
+      { transform: 'none', easing: 'cubic-bezier(.1,.7,.5,1)' },
+      { transform: `translate(${x * 0.6}px,${-up}px) rotate(${spin / 2}deg)`, easing: 'cubic-bezier(.5,0,.9,.5)' },
+      { transform: `translate(${x}px,${innerHeight}px) rotate(${spin}deg)` },
+    ], { duration: 1500 + Math.random() * 900 }).finished.finally(() => bit.remove());
+  }
+}
+
+/* ---------- actions ---------- */
+const refill = () => void scrambles.fill(() => drawScramble(), () => drawScramble(true));
+function nextScramble() { side = 'front'; scrambles.next(); drawScramble(); refill(); }
+
+const timer = new Timer((cs: number, pen: Penalty) => {
+  const before = bestOf(solves);
+  const s: Solve = { id: 0, session: prefs.session, at: Date.now(), cs, pen, scramble: scrambles.current() };
+  solves.push(s);
+  selected = s;
+  editing = false;
+  save(() => keep(s));
+  nextScramble();
+  draw();
+  if (moving()) $('#track .sel button')?.animate([{ transform: 'translateY(-46px) scale(.6)' }, { transform: 'scale(1.3)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+  if (value(s) < before && solves.length > 5) party();
+  if (solves.length === 1) void navigator.storage?.persist?.();
+});
+
+const keep = async (s: Solve) => {
+  if (s.id) return store.putSolve({ ...s });
+  const { id: _, ...data } = s;
+  s.id = await store.addSolve(data);
+};
+function select(s: Solve | undefined, edit = false) { body.classList.remove('pb'); selected = s; editing = edit; draw(); }
+function setPenalty(pen: Penalty) {
+  if (!selected) return;
+  const s = selected;
+  s.pen = s.pen === pen ? '' : pen;
+  save(() => keep(s));
+  body.classList.remove('pb');
+  draw();
+}
+let undo: (() => void) | undefined; // also Ctrl+Z
+function removeSelected() {
+  const s = selected;
+  if (!s) return;
+  solves = solves.filter((x) => x !== s);
+  save(() => store.removeSolve(s.id));
+  select(inSession().at(-1));
+  undo = () => {
+    undo = undefined;
+    $('#toast').classList.remove('on');
+    solves = [...solves, s].sort((a, b) => a.at - b.at);
+    save(() => keep(s));
+    prefs.session = s.session;
+    savePrefs();
+    select(s, true);
+  };
+  toast('Solve deleted', 'Undo', undo);
+}
+function goSession(id: number) { prefs.session = id; savePrefs(); select(inSession().at(-1)); }
+function toggle(key: 'focus' | 'net' | 'hideTime') { prefs[key] = !prefs[key]; savePrefs(); drawScramble(); draw(); }
+
+function setMotion(on: boolean) { prefs.motion = on; savePrefs(); draw(); if (on) party(); }
+
+async function addExtra(extra: Omit<Solve, 'id'>[]) {
+  await store.addMany(extra);
+  otherTabs?.postMessage('changed');
+  await refresh();
+  void auto.save(); // after the refresh, so the file gets the new solves too
+}
+/** Reads the saved solves again, keeping your place. */
+async function refresh() {
+  await saving;
+  const fresh = await store.loadSolves(), at = selected?.id;
+  solves = fresh;
+  if (!inSession().length && solves.length) { prefs.session = solves.at(-1)!.session; savePrefs(); }
+  selected = inSession().find((s) => s.id === at) ?? inSession().at(-1);
+  if (!timer.busy) draw();
+}
+
+const auto = new AutoSave({ solves: () => solves, merge: addExtra, changed: drawAuto });
+function drawAuto() {
+  const b = $('#auto');
+  b.hidden = auto.state === 'none';
+  b.classList.toggle('on', auto.state === 'on');
+  b.textContent = { none: '', off: 'Save to a file', on: 'Saved to file', ask: 'Allow saving again', lost: 'File missing. Pick it again' }[auto.state];
+  b.title = auto.state === 'on' ? 'Every solve is written to your file. Click to use another file' : 'Keep your solves in a real file on this computer';
+}
+async function autoClick() {
+  try {
+    if (auto.state === 'ask') await auto.resume(); else await auto.choose();
+    if ((auto.state as string) === 'on') toast(`${solves.length} solves saved to your file. New ones are added by themselves`);
+  } catch (e) { if ((e as Error).name !== 'AbortError') { console.error(e); toast((e as Error).message); } }
+}
+
+function exportBackup() {
+  const url = URL.createObjectURL(new Blob([toBackup(solves)], { type: 'application/json' }));
+  const d = new Date(), two = (n: number) => String(n).padStart(2, '0');
+  Object.assign(document.createElement('a'), { href: url, download: `race-timer-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+$<HTMLInputElement>('#file').onchange = async (e) => {
+  const input = e.target as HTMLInputElement, file = input.files?.[0];
+  if (!file) return;
+  try {
+    await saving;
+    const extra = readBackup(await file.text(), solves);
+    await addExtra(extra);
+    toast(extra.length ? `${extra.length} solves added` : 'Nothing new in that backup');
+  } catch (err) {
+    console.error(err);
+    toast((err as Error).message);
+  }
+  input.value = '';
+};
+
+/* ---------- search box: everything the timer can do ---------- */
+type Command = { name: string; hint?: string; run: () => void };
+const palette = $<HTMLDialogElement>('#palette'), query = $<HTMLInputElement>('#q');
+const windowOpen = () => palette.open || chart.open;
+const chart = $<HTMLDialogElement>('#chart'), progressView = new ProgressView(chart, moving, CUBE_ART);
+const openProgress = () => { if (!timer.busy && !windowOpen()) progressView.open(solves); };
+let matches: Command[] = [], active = 0;
+let newVersion: (() => void) | undefined;
+
+function commands(): Command[] {
+  const all = sessions();
+  return [
+    { name: 'Start a new session', run: () => { if (inSession().length) goSession(Date.now()); else toast('This session is already empty'); } },
+    { name: 'See your progress', hint: 'chart', run: openProgress },
+    { name: prefs.focus ? 'Leave focus' : 'Focus', hint: 'hide averages and cube', run: () => toggle('focus') },
+    { name: prefs.net ? 'Hide the scrambled cube' : 'Show the scrambled cube', hint: 'preview', run: () => toggle('net') },
+    { name: prefs.hideTime ? 'Show the time while solving' : 'Hide the time while solving', run: () => toggle('hideTime') },
+    { name: moving() ? 'Turn animations off' : 'Turn animations on', run: () => setMotion(!moving()) },
+    { name: 'Skip this scramble', hint: 'new scramble', run: nextScramble },
+    ...(selected ? [
+      { name: selected.pen === '+2' ? 'Remove +2 from this solve' : 'Add +2 to this solve', run: () => setPenalty('+2') },
+      { name: selected.pen === 'DNF' ? 'Remove DNF from this solve' : 'Mark this solve DNF', run: () => setPenalty('DNF') },
+      { name: 'Delete this solve', run: removeSelected },
+    ] : []),
+    ...(newVersion ? [{ name: 'Update the timer', hint: 'new version', run: newVersion }] : []),
+    ...(auto.state === 'none' ? [] : [{ name: auto.state === 'ask' ? 'Allow saving to your file again' : 'Save to a file by itself', hint: 'auto-save', run: () => void autoClick() }]),
+    { name: 'Export a backup', hint: 'save file', run: exportBackup },
+    { name: 'Import a backup', hint: 'load file', run: () => $<HTMLInputElement>('#file').click() },
+    ...all.map((id, i) => {
+      const own = solves.filter((s) => s.session === id);
+      return { name: `Go to session ${i + 1}`, hint: `${new Date(own[0]?.at ?? id).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${own.length} solves`, run: () => goSession(id) };
+    }).reverse().filter((_, i) => all[all.length - 1 - i] !== prefs.session),
+  ];
+}
+function drawPalette() {
+  const words = query.value.toLowerCase().split(/\s+/).filter(Boolean);
+  matches = commands().filter((c) => words.every((w) => `${c.name} ${c.hint ?? ''}`.toLowerCase().includes(w)));
+  active = Math.max(0, Math.min(active, matches.length - 1));
+  $('#list').innerHTML = matches.map((c, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === active}">${c.name}<span>${c.hint ?? ''}</span></li>`).join('') || '<li>Nothing matches that</li>';
+  query.setAttribute('aria-activedescendant', matches.length ? `opt-${active}` : '');
+  $('#list [aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+}
+function openPalette(text = '') {
+  if (timer.busy || windowOpen()) return;
+  query.value = text;
+  active = 0;
+  palette.showModal();
+  drawPalette();
+}
+function choose(i: number) { const c = matches[i]; if (c) { palette.close(); c.run(); } }
+query.oninput = () => { active = 0; drawPalette(); };
+palette.onkeydown = (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (matches.length) active = (active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length; drawPalette(); }
+  if (e.key === 'Enter') { e.preventDefault(); choose(active); }
+};
+palette.onclick = (e) => {
+  const li = (e.target as Element).closest<HTMLElement>('[data-i]');
+  if (li) choose(Number(li.dataset.i)); else if (e.target === palette) palette.close();
+};
+
+/* ---------- input ---------- */
+let holdTimer = 0;
+let source = ''; // which device is pressing, so a mouse click cannot end a key hold
+function press(t: number, from: 'key' | 'pointer') {
+  if (timer.held || timer.locked) return;
+  source = from;
+  const wasRunning = timer.phase === 'run';
+  timer.down(t);
+  if (wasRunning || !timer.held) return;
+  body.classList.remove('pb');
+  if (editing) { editing = false; body.classList.remove('edit'); }
+  clearTimeout(holdTimer);
+  holdTimer = window.setTimeout(() => { if (timer.held) { if (timer.phase === 'idle') setTime('0.00'); drawState(); } }, HOLD_MS + 5);
+  drawState();
+}
+function release(t: number, from: 'key' | 'pointer') { if (from !== source) return; clearTimeout(holdTimer); timer.up(t); drawState(); drawClock(performance.now()); }
+
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && timer.phase !== 'run') { e.preventDefault(); return openPalette(); }
+  if (windowOpen()) return;
+  if (e.code === 'Space') e.preventDefault();
+  if (e.repeat) return;
+  if (e.key === 'Escape') { timer.cancel(); return draw(); }
+  if (timer.phase === 'run') { e.preventDefault(); return press(e.timeStamp, 'key'); }
+  if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !timer.busy && undo) { e.preventDefault(); return undo(); }
+  if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) press(e.timeStamp, 'key');
+});
+addEventListener('keyup', (e) => {
+  if (windowOpen()) return;
+  if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'Space' || !timer.held) release(e.timeStamp, 'key');
+});
+addEventListener('pointerdown', (e) => {
+  if (windowOpen() || e.button !== 0) return;
+  if (timer.phase === 'run' || (e.target as Element).closest('#time')) { e.preventDefault(); press(e.timeStamp, 'pointer'); }
+});
+addEventListener('pointerup', (e) => { if (!windowOpen()) release(e.timeStamp, 'pointer'); });
+addEventListener('pointercancel', () => { timer.blur(); draw(); });
+addEventListener('blur', () => { timer.blur(); drawState(); });
+addEventListener('resize', draw);
+
+$('#track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b && !timer.busy) { select(inSession()[Number(b.dataset.i)], true); $('#track .sel button')?.focus({ preventScroll: true }); } };
+$('#p2').onclick = () => setPenalty('+2');
+$('#dnf').onclick = () => setPenalty('DNF');
+$('#del').onclick = removeSelected;
+$('#net').onclick = turnCube;
+$('#progress').onclick = openProgress;
+$('#focus').onclick = () => toggle('focus');
+$('#open').onclick = () => openPalette();
+$('#session').onclick = () => openPalette('session');
+$('#moves').onclick = () => { if (scrambles.current()) { if (!prefs.focus) toggle('net'); } else { drawScramble(); refill(); } };
+
+function drawClock(now: number) {
+  if (timer.phase === 'run') {
+    const cs = Math.max(0, Math.floor((now - timer.startedAt) / 10));
+    setTime(prefs.hideTime ? '...' : format(cs));
+    progress = Math.min(0.98, cs / scale);
+    roll();
+  } else if (timer.phase === 'inspect') {
+    const left = 15 - (now - timer.inspectedAt) / 1000;
+    setTime(left > 0 ? String(Math.ceil(left)) : left > -2 ? '+2' : 'DNF');
+    if (!timer.held && $('#line').textContent !== inspectLine(now)) drawState();
+    body.classList.toggle('late', left <= 3);
+  }
+}
+
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  drawClock(now);
+  if (!selected && !timer.busy && moving()) { // an empty track: the cube strolls back and forth
+    progress = PARKED + 0.26 * Math.sin(now / 2600);
+    roll();
+  }
+}
+
+/* ---------- start ---------- */
+$('#cube').innerHTML = CUBE_ART;
+try { solves = await store.loadSolves(); } catch (e) { console.error(e); toast('This browser is blocking storage, so solves will not be saved', '', undefined, true); }
+if (!prefs.session) { prefs.session = solves.at(-1)?.session ?? Date.now(); savePrefs(); }
+selected = inSession().at(-1);
+drawScramble();
+draw();
+refill();
+requestAnimationFrame(frame);
+const update = registerSW({ onNeedRefresh: () => { newVersion = () => void update(true); toast('A new version is ready', 'Reload', newVersion, true); } });
+if (otherTabs) otherTabs.onmessage = () => void refresh(); // the timer is open twice: show what the other one saved
+$('#auto').onclick = () => void autoClick();
+void auto.start().catch(console.error);
