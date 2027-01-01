@@ -10,6 +10,7 @@ import { readBackup, toBackup } from './backup';
 import { AutoSave } from './autosave';
 import { ProgressView } from './progressView';
 import { ghostAt, raceFor, raceResult, type Ghost, type Race } from './ghost';
+import { AverageView, SIZES } from './averageView';
 import { SolveView } from './solveView';
 import { HOLD_MS, REST_MS, Timer } from './timer';
 
@@ -148,12 +149,13 @@ function draw() {
   body.classList.toggle('focus', prefs.focus);
   body.classList.toggle('still', !moving());
   $('#focus').setAttribute('aria-pressed', String(prefs.focus));
-  $('#stats').innerHTML = [values.length < 5 ? ['First average of 5 in', needed(values), ''] : ['To beat your best average of 5', needed(values), 'on your next solve'], ...[5, 12, 100].map((n) => {
+  $('#stats').innerHTML = [values.length < 5 ? ['First average of 5 in', needed(values), ''] : ['To beat your best average of 5', needed(values), 'on your next solve'], ...SIZES.map((n) => {
     const top = bestAverage(values, n);
-    return [`Average of ${n}`, format(average(values, n)), top === null ? `after ${n} solves` : `best ${format(top)}`];
+    return [list.length < n ? `Average of ${n}` : `<button data-avg="${n}" title="See the solves behind it">Average of ${n}</button>`, format(average(values, n)), top === null ? `after ${n} solves` : `best ${format(top)}`];
   })].map(([k, v, sub]) => `<div><dt>${k}</dt><dd>${v}</dd><dd class="sub">${sub || '&nbsp;'}</dd></div>`).join('');
 
   solveView.draw();
+  averageView.draw();
 
   if (timer.phase === 'idle') {
     setTime(selected ? format(value(selected)) : '0.00');
@@ -351,12 +353,14 @@ $<HTMLInputElement>('#file').onchange = async (e) => {
 /* ---------- search box: everything the timer can do ---------- */
 type Command = { name: string; hint?: string; run: () => void };
 const palette = $<HTMLDialogElement>('#palette'), query = $<HTMLInputElement>('#q');
-const windowOpen = () => palette.open || chart.open || solveWindow.open || typing;
+const windowOpen = () => palette.open || chart.open || solveWindow.open || avgWindow.open || typing;
 const chart = $<HTMLDialogElement>('#chart'), progressView = new ProgressView(chart, moving, CUBE_ART);
 const solveWindow = $<HTMLDialogElement>('#solve'), solveView = new SolveView(solveWindow, {
-  solve: () => selected, session: inSession, select, penalty: setPenalty, remove: removeSelected,
-  retry: (s) => { side = 'front'; scrambles.retry(s); drawScramble(); toast('That scramble is up. Good luck'); },
+  solve: () => selected, session: inSession, select, penalty: setPenalty, remove: () => { avgWindow.close(); removeSelected(); }, // closed, so Undo can be reached
+  retry: (s) => { avgWindow.close(); side = 'front'; scrambles.retry(s); drawScramble(); toast('That scramble is up. Good luck'); },
 });
+const avgWindow = $<HTMLDialogElement>('#avg'), averageView = new AverageView(avgWindow, inSession, (s) => { select(s); solveView.open(); });
+const openAverage = (n: number) => { if (!timer.busy && !windowOpen()) averageView.open(n); };
 const openSolve = (s = selected) => { if (!s || timer.busy || windowOpen()) return; select(s); solveView.open(); };
 const openProgress = () => { if (!timer.busy && !windowOpen()) progressView.open(solves); };
 let matches: Command[] = [], active = 0;
@@ -369,6 +373,7 @@ function commands(): Command[] {
     { name: 'Type a time', hint: 'from another timer', run: () => setTyping(true) },
     { name: 'See your progress', hint: 'chart', run: openProgress },
     ...(['average', 'best', 'off'] as const).filter((m) => m !== prefs.ghost).map((m) => ({ name: m === 'off' ? 'Turn the ghost off' : `Race your ${m}`, hint: 'ghost', run: () => setRival(m) })),
+    ...SIZES.filter((n) => inSession().length >= n).map((n) => ({ name: `See your average of ${n}`, hint: 'solves behind it', run: () => openAverage(n) })),
     { name: prefs.focus ? 'Leave focus' : 'Focus', hint: 'hide averages and cube', run: () => toggle('focus') },
     { name: prefs.net ? 'Hide the scrambled cube' : 'Show the scrambled cube', hint: 'preview', run: () => toggle('net') },
     { name: prefs.hideTime ? 'Show the time while solving' : 'Hide the time while solving', run: () => toggle('hideTime') },
@@ -466,6 +471,7 @@ addEventListener('blur', () => { timer.blur(); drawState(); });
 addEventListener('resize', draw);
 
 $('#track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) openSolve(inSession()[Number(b.dataset.i)]); };
+$('#stats').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-avg]'); if (b) openAverage(Number(b.dataset.avg)); };
 $('#say').onclick = () => openSolve();
 $('#type').onclick = () => setTyping(true);
 $('#giveup').onclick = () => setTyping(false);
