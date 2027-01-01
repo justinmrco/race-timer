@@ -7,7 +7,8 @@ A 3x3 timer where every solve is a race along a track. Works offline and keeps s
 - `Progress` shows your times by solve, session or day.
 - `←` and `→` step through scrambles, so you can retry an earlier one.
 - A ghost chases your cube and draws level exactly at your average (or best) time. Click `Racing your average` to change it.
-- Click a dot to fix that solve. Click the scramble to see the cube.
+- Used another timer? Type the time: just press the number keys, then `Enter`.
+- Click a dot to see that solve: its scramble, both sides of the cube, its place, penalties, and solving it again. Click the scramble to see the cube.
 
 ## Run
 
@@ -23,7 +24,7 @@ npm run preview
 
 - `src/timer.ts` key timing, `src/stats.ts` averages and targets, `src/cube.ts` cube preview
 - `src/scrambles.ts` random-state scrambles from cubing.js, `src/store.ts` saving and backups
-- `src/ghost.ts` the chase
+- `src/ghost.ts` the chase, `src/solveView.ts` the solve window
 - `src/progress.ts` trends and grouping, `src/progressView.ts` the chart
 - `src/main.ts` and `src/style.css` the screen
 

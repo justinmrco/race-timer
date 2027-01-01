@@ -27,6 +27,8 @@ export function next() {
   if (used) prefs.past = [...prefs.past, used].slice(-KEEP);
   savePrefs();
 }
+/** Puts an old scramble up next. The waiting ones follow after it. */
+export function retry(scramble: string) { if (scramble !== current()) prefs.queue.unshift(scramble); savePrefs(); }
 /** Back to the scramble before this one. This one stays next in line. */
 export function previous() {
   const last = prefs.past.pop();

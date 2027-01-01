@@ -15,15 +15,16 @@
   <span><button id="auto" hidden></button><button id="progress">Progress</button><button id="focus" aria-pressed="false" title="Hide everything but the essentials">Focus</button><button id="open">Search <kbd>Ctrl K</kbd></button></span>
 </header>
 <main>
-  <section id="scr"><div id="mix"><button id="moves" title="Show or hide the scrambled cube"></button><div id="steps" role="group" aria-label="Scramble"><button id="prev" title="Previous scramble (left arrow key)">Previous</button><button id="next" title="Next scramble (right arrow key)">Next</button></div></div><button id="net" title="Turn the cube around" hidden></button></section>
-  <section id="time"><div id="num" role="timer"></div><p id="line"></p></section>
+  <section id="scr"><div id="mix"><button id="moves" title="Show or hide the scrambled cube"></button><div id="steps" role="group" aria-label="Scramble and time"><button id="prev" title="Previous scramble (left arrow key)">Previous</button><button id="next" title="Next scramble (right arrow key)">Next</button><button id="type" title="For times from another timer. Or just start typing the number">Type a time</button></div></div><button id="net" title="Turn the cube around" hidden></button></section>
+  <section id="time"><div id="num" role="timer"></div><form id="entry" hidden><input id="typed" inputmode="decimal" maxlength="9" placeholder="0.00" autocomplete="off" spellcheck="false" aria-label="Your time" aria-describedby="line"></form><p id="line"></p><div id="entry-acts" hidden><button id="keep" form="entry">Save</button><button id="giveup" type="button">Cancel</button></div></section>
   <section id="track" aria-label="Solves in this session"><div id="ticks" aria-hidden="true"></div><div id="marks"></div><ol></ol><svg id="ghost" viewBox="0 0 44 52" aria-hidden="true" hidden><path d="M3 48V20a17 17 0 0 1 38 0v28l-6.3-5-6.4 5-6.3-5-6.3 5-6.4-5z" fill="#fff" stroke="#1d1238" stroke-width="4" stroke-linejoin="round"/><circle cx="21" cy="21" r="3.6" fill="#1d1238"/><circle cx="33" cy="21" r="3.6" fill="#1d1238"/></svg><svg id="cube" viewBox="0 0 44 44" aria-hidden="true"></svg></section>
   <section id="foot">
-    <div id="edit"><p id="say" aria-live="polite"></p><div><button id="p2">+2</button><button id="dnf">DNF</button><button id="del">Delete</button></div></div>
+    <div id="edit"><button id="say" title="See this solve" aria-live="polite"></button><div><button id="p2">+2</button><button id="dnf">DNF</button><button id="del">Delete</button></div></div>
     <dl id="stats"></dl>
   </section>
 </main>
 <dialog id="palette" aria-label="Search actions"><input id="q" type="text" placeholder="What do you want to do?" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="list" aria-label="Search actions"><ul id="list" role="listbox"></ul></dialog>
+<dialog id="solve" aria-label="Solve details"></dialog>
 <dialog id="chart" aria-label="Progress"></dialog>
 <div id="toast" role="status"><span></span><button></button></div>
 <input id="file" type="file" accept=".json,application/json" hidden>

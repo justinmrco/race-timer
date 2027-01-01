@@ -4,13 +4,14 @@ import { registerSW } from 'virtual:pwa-register';
 import { cubeSvg, VIEWS } from './cube';
 import { prefs, savePrefs } from './prefs';
 import * as scrambles from './scrambles';
-import { average, format, bestAverage, mean, needed, remark, value, type Penalty, type Solve } from './stats';
+import { average, format, bestAverage, mean, needed, parseTime, remark, value, type Penalty, type Solve } from './stats';
 import * as store from './store';
 import { readBackup, toBackup } from './backup';
 import { AutoSave } from './autosave';
 import { ProgressView } from './progressView';
 import { ghostAt, raceFor, raceResult, type Ghost, type Race } from './ghost';
-import { HOLD_MS, Timer } from './timer';
+import { SolveView } from './solveView';
+import { HOLD_MS, REST_MS, Timer } from './timer';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const body = document.body;
@@ -28,6 +29,8 @@ let editing = false;
 let progress = 0; // how far along the track the cube is, 0 to 1
 let scale = 2000; // hundredths of a second across the whole track
 
+let typing = false; // entering a time by hand
+let stoppedAt = -Infinity;
 let race: Race | null = null; // who is chasing this solve
 let raced: { solve: Solve; race: Race } | null = null; // the chase that just ended
 
@@ -82,7 +85,7 @@ function drawState() {
   body.classList.toggle('run', timer.phase === 'run');
   body.classList.toggle('inspect', timer.phase === 'inspect');
   if (timer.phase !== 'inspect') body.classList.remove('late');
-  $('#line').textContent = timer.phase === 'run' ? '' : ready ? 'Let go to start' : held ? 'Keep holding'
+  $('#line').textContent = typing ? typedLine() : timer.phase === 'run' ? '' : ready ? 'Let go to start' : held ? 'Keep holding'
     : timer.phase === 'inspect' ? inspectLine(performance.now())
     : raced && selected === raced.solve ? raceResult(raced.race, selected, inSession())
     : selected ? remark(selected, inSession()) : 'Hold Space to solve, or tap it to inspect first';
@@ -150,6 +153,8 @@ function draw() {
     return [`Average of ${n}`, format(average(values, n)), top === null ? `after ${n} solves` : `best ${format(top)}`];
   })].map(([k, v, sub]) => `<div><dt>${k}</dt><dd>${v}</dd><dd class="sub">${sub || '&nbsp;'}</dd></div>`).join('');
 
+  solveView.draw();
+
   if (timer.phase === 'idle') {
     setTime(selected ? format(value(selected)) : '0.00');
     progress = selected ? at(finish(selected)) : PARKED;
@@ -203,12 +208,12 @@ function step(way: -1 | 1) {
   if (moving()) $('#moves').animate([{ transform: `translateX(${way * 36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,1.4,.5,1)' });
 }
 
-const timer = new Timer((cs: number, pen: Penalty) => {
+function record(cs: number, pen: Penalty, chase: Race | null) {
   const before = bestOf(solves);
   const s: Solve = { id: 0, session: prefs.session, at: Date.now(), cs, pen, scramble: scrambles.current() };
   solves.push(s);
   selected = s;
-  raced = race && { solve: s, race };
+  raced = chase && { solve: s, race: chase };
   race = null;
   editing = false;
   save(() => keep(s));
@@ -217,7 +222,34 @@ const timer = new Timer((cs: number, pen: Penalty) => {
   if (moving()) $('#track .sel button')?.animate([{ transform: 'translateY(-46px) scale(.6)' }, { transform: 'scale(1.3)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' });
   if (value(s) < before && solves.length > 5) party();
   if (solves.length === 1) void navigator.storage?.persist?.();
-});
+}
+const timer = new Timer((cs, pen) => { stoppedAt = performance.now(); record(cs, pen, race); });
+
+/* Typing a time, for solves done on another timer. */
+const typed = $<HTMLInputElement>('#typed');
+function setTyping(on: boolean, first = '') {
+  if (on && (timer.busy || windowOpen())) return;
+  typing = on;
+  body.classList.toggle('typing', on);
+  $('#num').hidden = on;
+  $('#entry').hidden = $('#entry-acts').hidden = !on;
+  typed.value = first;
+  if (on) typed.focus(); else typed.blur();
+  drawState();
+}
+function typedLine() {
+  const cs = parseTime(typed.value);
+  return !typed.value.trim() ? 'Type your time, like 15.23 or 1523' : cs === null ? 'That does not look like a time' : `Enter saves ${format(cs)}`;
+}
+typed.oninput = drawState;
+$<HTMLFormElement>('#entry').onsubmit = (e) => {
+  e.preventDefault();
+  const cs = parseTime(typed.value);
+  if (cs === null) { if (moving()) typed.animate([{ transform: 'translateX(-10px)' }, { transform: 'translateX(10px)' }, { transform: 'none' }], 180); return typed.focus(); }
+  if (!scrambles.current()) return toast('Wait a moment, the scramble is still coming');
+  setTyping(false);
+  record(cs, '', null);
+};
 
 const keep = async (s: Solve) => {
   if (s.id) return store.putSolve({ ...s });
@@ -319,8 +351,13 @@ $<HTMLInputElement>('#file').onchange = async (e) => {
 /* ---------- search box: everything the timer can do ---------- */
 type Command = { name: string; hint?: string; run: () => void };
 const palette = $<HTMLDialogElement>('#palette'), query = $<HTMLInputElement>('#q');
-const windowOpen = () => palette.open || chart.open;
+const windowOpen = () => palette.open || chart.open || solveWindow.open || typing;
 const chart = $<HTMLDialogElement>('#chart'), progressView = new ProgressView(chart, moving, CUBE_ART);
+const solveWindow = $<HTMLDialogElement>('#solve'), solveView = new SolveView(solveWindow, {
+  solve: () => selected, session: inSession, select, penalty: setPenalty, remove: removeSelected,
+  retry: (s) => { side = 'front'; scrambles.retry(s); drawScramble(); toast('That scramble is up. Good luck'); },
+});
+const openSolve = (s = selected) => { if (!s || timer.busy || windowOpen()) return; select(s); solveView.open(); };
 const openProgress = () => { if (!timer.busy && !windowOpen()) progressView.open(solves); };
 let matches: Command[] = [], active = 0;
 let newVersion: (() => void) | undefined;
@@ -329,6 +366,7 @@ function commands(): Command[] {
   const all = sessions();
   return [
     { name: 'Start a new session', run: () => { if (inSession().length) goSession(Date.now()); else toast('This session is already empty'); } },
+    { name: 'Type a time', hint: 'from another timer', run: () => setTyping(true) },
     { name: 'See your progress', hint: 'chart', run: openProgress },
     ...(['average', 'best', 'off'] as const).filter((m) => m !== prefs.ghost).map((m) => ({ name: m === 'off' ? 'Turn the ghost off' : `Race your ${m}`, hint: 'ghost', run: () => setRival(m) })),
     { name: prefs.focus ? 'Leave focus' : 'Focus', hint: 'hide averages and cube', run: () => toggle('focus') },
@@ -338,6 +376,7 @@ function commands(): Command[] {
     { name: 'Next scramble', hint: 'right arrow', run: () => step(1) },
     ...(scrambles.canGoBack() ? [{ name: 'Previous scramble', hint: 'left arrow', run: () => step(-1) }] : []),
     ...(selected ? [
+      { name: 'See this solve', hint: 'scramble and details', run: () => openSolve() },
       { name: selected.pen === '+2' ? 'Remove +2 from this solve' : 'Add +2 to this solve', run: () => setPenalty('+2') },
       { name: selected.pen === 'DNF' ? 'Remove DNF from this solve' : 'Mark this solve DNF', run: () => setPenalty('DNF') },
       { name: 'Delete this solve', run: removeSelected },
@@ -397,6 +436,10 @@ function release(t: number, from: 'key' | 'pointer') { if (from !== source) retu
 
 addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && timer.phase !== 'run') { e.preventDefault(); return openPalette(); }
+  if (typing) {
+    if (e.key === 'Escape') { e.preventDefault(); setTyping(false); }
+    else if (!(e.target as Element).closest?.('#entry, button')) typed.focus();
+  }
   if (windowOpen()) return;
   if (e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
@@ -404,6 +447,8 @@ addEventListener('keydown', (e) => {
   if (timer.phase === 'run') { e.preventDefault(); return press(e.timeStamp, 'key'); }
   if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !timer.busy && undo) { e.preventDefault(); return undo(); }
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); return step(e.key === 'ArrowLeft' ? -1 : 1); }
+  // A digit starts a typed time, unless it is a hand landing just after a stop.
+  if (/^\d$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !timer.busy && !timer.locked && performance.now() - stoppedAt > REST_MS * 2) { e.preventDefault(); return setTyping(true, e.key); }
   if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) press(e.timeStamp, 'key');
 });
 addEventListener('keyup', (e) => {
@@ -420,7 +465,10 @@ addEventListener('pointercancel', () => { timer.blur(); draw(); });
 addEventListener('blur', () => { timer.blur(); drawState(); });
 addEventListener('resize', draw);
 
-$('#track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b && !timer.busy) { select(inSession()[Number(b.dataset.i)], true); $('#track .sel button')?.focus({ preventScroll: true }); } };
+$('#track').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-i]'); if (b) openSolve(inSession()[Number(b.dataset.i)]); };
+$('#say').onclick = () => openSolve();
+$('#type').onclick = () => setTyping(true);
+$('#giveup').onclick = () => setTyping(false);
 $('#p2').onclick = () => setPenalty('+2');
 $('#dnf').onclick = () => setPenalty('DNF');
 $('#del').onclick = removeSelected;

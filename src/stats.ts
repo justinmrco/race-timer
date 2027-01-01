@@ -19,6 +19,23 @@ export function format(cs: number | null): string {
   return m ? `${m}:${s.padStart(5, '0')}` : s;
 }
 
+/** Reads a typed time into hundredths. 15.23 and 1523 both work; one or two digits are whole seconds. */
+export function parseTime(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  let m = 0, s = 0, h = 0;
+  if (/^\d{3,6}$/.test(t)) {
+    h = Number(t.slice(-2));
+    if (t.length < 5) s = Number(t.slice(0, -2)); else { s = Number(t.slice(-4, -2)); m = Number(t.slice(0, -4)); }
+  } else {
+    const p = /^(?:(\d{1,2}):)?(\d{0,3})(?:\.(\d{0,3}))?$/.exec(t);
+    if (!p) return null;
+    m = Number(p[1] ?? 0); s = Number(p[2]); h = Number((p[3] ?? '').padEnd(2, '0').slice(0, 2));
+  }
+  if (m && s > 59) return null;
+  const cs = m * 6000 + s * 100 + h;
+  return cs > 0 && cs < 360000 ? cs : null;
+}
+
 /** Trimmed average of the last n values: drops the best and worst 5% (at least one each). */
 export function average(values: number[], n: number, end = values.length): number | null {
   if (end < n) return null;
