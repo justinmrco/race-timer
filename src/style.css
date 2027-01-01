@@ -20,8 +20,9 @@ section{transition:opacity .25s,transform .35s var(--pop)}
 #moves{font-size:clamp(20px,2.3vw,34px);line-height:1.35;word-spacing:.25em;padding:6px 0;text-align:left;border-radius:14px;max-width:100%;text-wrap:balance}
 #scr{position:relative;z-index:1;--cube:clamp(150px,27vh,270px)}
 #net{position:absolute;right:0;top:0;padding:0;border-radius:20px}#net svg{display:block;height:var(--cube);transition:transform .25s var(--pop)}#net:hover svg{transform:scale(1.05)}
-body:not(.focus) #moves{max-width:calc(100% - var(--cube))}
-.focus #scr{justify-content:center}.focus #moves{text-align:center}
+body:not(.focus) #mix{max-width:calc(100% - var(--cube))}
+#steps{display:flex;gap:4px;margin-left:-12px}#steps button{padding:0 12px;min-height:36px;border-radius:18px;font-size:15px}#steps button:hover:enabled{background:#fff}#steps button:disabled{opacity:.45;cursor:default}
+.focus #scr{justify-content:center}.focus #moves{text-align:center}.focus #steps{justify-content:center;margin:0}
 #time{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;user-select:none;cursor:pointer;min-height:150px}
 #num{font-size:clamp(68px,min(15vw,25vh),240px);line-height:1;font-weight:900;font-stretch:100%;white-space:nowrap;transition:transform .3s var(--pop),font-stretch .3s}
 #num i{font-style:normal;display:inline-block;width:.72em;text-align:center}
@@ -107,5 +108,5 @@ dialog::backdrop{background:#1d123880}
 .bit{position:fixed;width:18px;height:18px;border-radius:5px;pointer-events:none;z-index:5}
 
 @media(max-height:780px) and (min-width:761px){#num{font-size:min(15vw,21vh)}#time{min-height:110px}#track{height:214px}#line{margin-top:2px}}
-@media(max-width:760px){header{padding:8px}header button{padding:0 9px}#chart{padding:16px}#scr{flex-direction:column;align-items:center}#moves{text-align:center}#net{position:static}body #moves{max-width:100%!important}#foot{flex-direction:column-reverse;align-items:stretch}#stats{gap:8px 24px}kbd{display:none}}
+@media(max-width:760px){header{padding:8px}header button{padding:0 9px}#chart{padding:16px}#scr{flex-direction:column;align-items:center}#moves{text-align:center}#steps{justify-content:center;margin:0}#net{position:static}body #mix{max-width:100%!important}#foot{flex-direction:column-reverse;align-items:stretch}#stats{gap:8px 24px}kbd{display:none}}
 .still *,.still *::before{animation:none!important;transition:none!important}

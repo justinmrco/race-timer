@@ -15,7 +15,7 @@
   <span><button id="auto" hidden></button><button id="progress">Progress</button><button id="focus" aria-pressed="false" title="Hide everything but the essentials">Focus</button><button id="open">Search <kbd>Ctrl K</kbd></button></span>
 </header>
 <main>
-  <section id="scr"><button id="moves" title="Show or hide the scrambled cube"></button><button id="net" title="Turn the cube around" hidden></button></section>
+  <section id="scr"><div id="mix"><button id="moves" title="Show or hide the scrambled cube"></button><div id="steps" role="group" aria-label="Scramble"><button id="prev" title="Previous scramble (left arrow key)">Previous</button><button id="next" title="Next scramble (right arrow key)">Next</button></div></div><button id="net" title="Turn the cube around" hidden></button></section>
   <section id="time"><div id="num" role="timer"></div><p id="line"></p></section>
   <section id="track" aria-label="Solves in this session"><div id="ticks" aria-hidden="true"></div><div id="marks"></div><ol></ol><svg id="cube" viewBox="0 0 44 44" aria-hidden="true"></svg></section>
   <section id="foot">

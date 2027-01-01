@@ -5,6 +5,7 @@ A 3x3 timer where every solve is a race along a track. Works offline and keeps s
 - Hold `Space`, let go to start, press any key to stop. Tap `Space` for 15 seconds of inspection. `Esc` cancels.
 - `Ctrl+K` finds everything else: sessions, hiding the time, animations, backup, import.
 - `Progress` shows your times by solve, session or day.
+- `←` and `→` step through scrambles, so you can retry an earlier one.
 - Click a dot to fix that solve. Click the scramble to see the cube.
 
 ## Run

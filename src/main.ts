@@ -82,6 +82,8 @@ function turnCube() {
 function drawScramble(failed = false) {
   const s = scrambles.current();
   $('#moves').textContent = s || (failed ? 'No scramble. Click to try again' : 'Mixing a scramble');
+  $<HTMLButtonElement>('#prev').disabled = !scrambles.canGoBack();
+  $<HTMLButtonElement>('#next').disabled = !s;
   $('#net').hidden = !prefs.net || prefs.focus || !s;
   if (s) $('#net').innerHTML = cubeSvg(s, side);
 }
@@ -175,6 +177,12 @@ function party() {
 /* ---------- actions ---------- */
 const refill = () => void scrambles.fill(() => drawScramble(), () => drawScramble(true));
 function nextScramble() { side = 'front'; scrambles.next(); drawScramble(); refill(); }
+/** Step through scrambles by hand: -1 is back, 1 is on. */
+function step(way: -1 | 1) {
+  if (timer.busy || (way < 0 ? !scrambles.canGoBack() : !scrambles.current())) return;
+  if (way > 0) nextScramble(); else { side = 'front'; scrambles.previous(); drawScramble(); }
+  if (moving()) $('#moves').animate([{ transform: `translateX(${way * 36}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+}
 
 const timer = new Timer((cs: number, pen: Penalty) => {
   const before = bestOf(solves);
@@ -297,7 +305,8 @@ function commands(): Command[] {
     { name: prefs.net ? 'Hide the scrambled cube' : 'Show the scrambled cube', hint: 'preview', run: () => toggle('net') },
     { name: prefs.hideTime ? 'Show the time while solving' : 'Hide the time while solving', run: () => toggle('hideTime') },
     { name: moving() ? 'Turn animations off' : 'Turn animations on', run: () => setMotion(!moving()) },
-    { name: 'Skip this scramble', hint: 'new scramble', run: nextScramble },
+    { name: 'Next scramble', hint: 'right arrow', run: () => step(1) },
+    ...(scrambles.canGoBack() ? [{ name: 'Previous scramble', hint: 'left arrow', run: () => step(-1) }] : []),
     ...(selected ? [
       { name: selected.pen === '+2' ? 'Remove +2 from this solve' : 'Add +2 to this solve', run: () => setPenalty('+2') },
       { name: selected.pen === 'DNF' ? 'Remove DNF from this solve' : 'Mark this solve DNF', run: () => setPenalty('DNF') },
@@ -364,6 +373,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { timer.cancel(); return draw(); }
   if (timer.phase === 'run') { e.preventDefault(); return press(e.timeStamp, 'key'); }
   if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !timer.busy && undo) { e.preventDefault(); return undo(); }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); return step(e.key === 'ArrowLeft' ? -1 : 1); }
   if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey) press(e.timeStamp, 'key');
 });
 addEventListener('keyup', (e) => {
@@ -385,6 +395,8 @@ $('#p2').onclick = () => setPenalty('+2');
 $('#dnf').onclick = () => setPenalty('DNF');
 $('#del').onclick = removeSelected;
 $('#net').onclick = turnCube;
+$('#prev').onclick = () => step(-1);
+$('#next').onclick = () => step(1);
 $('#progress').onclick = openProgress;
 $('#focus').onclick = () => toggle('focus');
 $('#open').onclick = () => openPalette();
