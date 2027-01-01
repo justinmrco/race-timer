@@ -1,4 +1,5 @@
 import { axis, dayKey, headline, points, story, type Point, type Story, type View } from './progress';
+import { prefs } from './prefs';
 import { format, type Solve } from './stats';
 
 // The chart is a hill: its ridge is your average, and the cube rolls down it as you get faster.
@@ -75,7 +76,7 @@ export class ProgressView {
   private draw(fresh = false) {
     this.point(-1); // a reading from the previous picture no longer applies
     const solves = this.view === 'solves';
-    this.list = points(this.all, this.view);
+    this.list = points(this.all, this.view).map((p) => (p.session !== undefined && prefs.names[p.session] ? { ...p, label: `${prefs.names[p.session]}, ${p.label.split(', ')[1]}` } : p));
     const empty = !this.list.length, s = story(this.all, this.view, this.list);
     this.$('h2').textContent = headline(this.all, this.view);
     this.dialog.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === this.view)));

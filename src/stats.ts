@@ -6,6 +6,8 @@ export interface Solve {
   cs: number; // hundredths of a second, without penalty
   pen: Penalty;
   scramble: string;
+  splits?: number[]; // when cross, F2L and OLL were done
+  drill?: string; // the practised case, like 'PLL T'. These stay out of sessions
 }
 
 export const value = (s: Solve) => (s.pen === 'DNF' ? Infinity : s.cs + (s.pen === '+2' ? 200 : 0));

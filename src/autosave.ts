@@ -1,5 +1,5 @@
 import { openDB } from 'idb';
-import { readBackup, toBackup } from './backup';
+import { readBackup, readNames, toBackup } from './backup';
 import type { Solve } from './stats';
 
 // Keeps a real file on the computer in step with the solves (Chrome and Edge only).
@@ -22,7 +22,9 @@ export class AutoSave {
   private writing?: Promise<void>;
   constructor(private o: {
     solves: () => Solve[];
+    names: () => Record<string, string>;
     merge: (extra: Omit<Solve, 'id'>[]) => Promise<void>; // the file has solves we do not
+    mergeNames: (names: Record<string, string>) => void;
     changed: () => void;
   }) {}
 
@@ -62,6 +64,7 @@ export class AutoSave {
     const text = await (await handle.getFile()).text();
     if (!text.trim()) return;
     const extra = readBackup(text, this.o.solves());
+    this.o.mergeNames(readNames(text));
     if (extra.length) await this.o.merge(extra);
   }
 
@@ -78,7 +81,7 @@ export class AutoSave {
         // Someone else changed the file (another browser, a synced folder): take in their solves first.
         if ((await this.handle.getFile()).lastModified !== (await kv.get('kv', 'seen'))) await this.pull(this.handle);
         const out = await this.handle.createWritable(); // the old file stays until close() succeeds
-        await out.write(toBackup(this.o.solves()));
+        await out.write(toBackup(this.o.solves(), this.o.names()));
         await out.close();
         await kv.put('kv', (await this.handle.getFile()).lastModified, 'seen');
       } catch (e) {

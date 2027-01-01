@@ -11,6 +11,7 @@ export interface Point {
   solve?: number; // solves only, Infinity for a DNF
   low?: number; // the middle half of the solves
   high?: number;
+  session?: number; // sessions only: its id
 }
 const LIMIT = { solves: 200, sessions: 90, days: 90 };
 
@@ -42,7 +43,7 @@ export function points(all: Solve[], view: View, limit = LIMIT[view]): Point[] {
     const ok = list.map(value).filter(Number.isFinite).sort((a, b) => a - b);
     return {
       label: view === 'days' ? date(list[0].at, true) : `Session ${i + 1}, ${date(list[0].at)}`,
-      at: list[0].at, count: list.length, avg: mean(ok), best: ok[0] ?? null,
+      ...(view === 'sessions' ? { session: list[0].session } : {}), at: list[0].at, count: list.length, avg: mean(ok), best: ok[0] ?? null,
       ...(ok.length >= 4 ? { low: quantile(ok, 0.25), high: quantile(ok, 0.75) } : {}),
     };
   }).slice(-limit);

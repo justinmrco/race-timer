@@ -1,4 +1,6 @@
 import { cubeSvg } from './cube';
+import { findCase } from './cases';
+import { stageBar, stageTimes } from './splits';
 import { isScramble } from './prefs';
 import { average, format, value, type Penalty, type Solve } from './stats';
 
@@ -8,7 +10,7 @@ interface Actions {
   select(s: Solve): void;
   penalty(p: Penalty): void;
   remove(): void;
-  retry(scramble: string): void;
+  retry(s: Solve): void;
 }
 
 const ordinal = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
@@ -25,7 +27,7 @@ export class SolveView {
   constructor(private dialog: HTMLDialogElement, private act: Actions) {
     dialog.innerHTML = `<div class="top"><p class="when"></p><span><button data-go="-1" title="Left arrow key">Earlier</button><button data-go="1" title="Right arrow key">Later</button><button data-do="close" autofocus>Close</button></span></div>
       <div class="main"><div><h2></h2><dl></dl></div><div class="cubes"></div></div>
-      <p class="moves"></p>
+      <div class="split"></div><p class="moves"></p><p class="alg"></p>
       <div class="acts"><button data-do="retry" class="big">Solve it again</button><button data-do="copy">Copy scramble</button><i></i><button data-pen="+2">+2</button><button data-pen="DNF">DNF</button><button data-do="delete">Delete</button></div>`;
     dialog.onclick = (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');
@@ -34,7 +36,7 @@ export class SolveView {
       if (b?.dataset.pen) act.penalty(b.dataset.pen as Penalty);
       if (b?.dataset.do === 'close') dialog.close();
       if (b?.dataset.do === 'delete') { dialog.close(); act.remove(); }
-      if (b?.dataset.do === 'retry') { dialog.close(); act.retry(act.solve()!.scramble); }
+      if (b?.dataset.do === 'retry') { dialog.close(); act.retry(act.solve()!); }
       if (b?.dataset.do === 'copy') void navigator.clipboard.writeText(act.solve()!.scramble).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Could not copy'; });
     };
     dialog.onkeydown = (e) => {
@@ -63,6 +65,10 @@ export class SolveView {
     this.$('.when').textContent = `Solve ${n}, ${new Date(s.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
     this.$('h2').textContent = format(value(s));
     const facts = details(s, list);
+    const drill = findCase(s.drill), times = stageTimes(s);
+    if (drill) facts.unshift(['Case', drill.name]);
+    this.$('.alg').textContent = drill ? `One way to solve ${drill.name}: ${drill.alg}` : '';
+    this.$('.split').innerHTML = times ? stageBar(times) : '';
     if (s.pen) facts.unshift(['Without the penalty', format(s.cs)]);
     this.$('dl').replaceChildren(...facts.map(([k, v]) => {
       const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
@@ -70,7 +76,7 @@ export class SolveView {
       return row;
     }));
     this.$('.moves').textContent = s.scramble || 'No scramble was saved with this solve';
-    this.$('.cubes').innerHTML = good ? `<figure>${cubeSvg(s.scramble, 'front')}<figcaption>Front</figcaption></figure><figure>${cubeSvg(s.scramble, 'back')}<figcaption>Back</figcaption></figure>` : '';
+    this.$('.cubes').innerHTML = good ? `<figure>${cubeSvg(s.scramble, 'front', !!drill)}<figcaption>Front</figcaption></figure><figure>${cubeSvg(s.scramble, 'back', !!drill)}<figcaption>Back</figcaption></figure>` : '';
     this.$('[data-do=retry]').hidden = !good;
     this.$('[data-do=copy]').hidden = !s.scramble;
     this.$('[data-do=copy]').textContent = 'Copy scramble';

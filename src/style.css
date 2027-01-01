@@ -58,6 +58,7 @@ body:not(.focus) #mix{max-width:calc(100% - var(--cube))}
 .mark.r{border-left:0;border-right:3px solid var(--ink);padding:0 8px 0 0;text-align:right;transform:translateX(-100%)}
 .mark b{display:block;font-weight:900;font-size:20px}
 .mark.past{opacity:.5}
+#pegs i{position:absolute;top:58px;height:34px;border-left:3px solid var(--ink);padding-left:5px;font:700 13px/1 'Anybody Variable',sans-serif;white-space:nowrap}
 
 #foot{display:flex;gap:16px 40px;align-items:flex-end;justify-content:space-between;min-height:78px}
 #edit{visibility:hidden;max-width:520px}
@@ -68,7 +69,7 @@ body:not(.focus) #edit.has,.edit #edit{visibility:visible}
 #edit button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 3px var(--ink)}
 #stats{display:flex;gap:10px 36px;flex-wrap:wrap}
 #stats .sub{font-weight:500;font-size:14px;margin-top:2px}
-#stats>div{position:relative}#stats button{padding:0;text-align:left}#stats button::after{content:"";position:absolute;inset:-8px -14px;border-radius:16px}#stats button:hover::after{background:#1d123814}#stats button:focus-visible{outline:0}#stats button:focus-visible::after{outline:3px solid var(--ink)}
+#stats>div{position:relative}#stats button{padding:0;text-align:left}#stats button::after{content:"";position:absolute;inset:-8px -14px -3px;border-radius:16px}#stats button:hover::after{background:#1d123814}#stats button:focus-visible{outline:0}#stats button:focus-visible::after{outline:3px solid var(--ink)}
 .focus #stats{display:none}
 #stats dd{font-weight:900;font-size:clamp(20px,2vw,30px);line-height:1.1;white-space:nowrap}
 
@@ -89,6 +90,20 @@ body:not(.focus) #edit.has,.edit #edit{visibility:visible}
 #avg li b{font-weight:900;font-size:19px}#avg li .say{font-size:14px}
 #avg .bar i{display:block;height:16px;border-radius:5px;background:var(--pink);border:2px solid var(--ink)}#avg .out .bar i{background:none;border-style:dashed}#avg .out b{font-weight:500}
 #avg .acts{margin:0 -8px}
+
+#grip{align-self:center;padding:4px 12px;border-radius:14px;background:#fff;font-size:15px;font-weight:700;white-space:nowrap}
+#quit{background:var(--ink);color:#fff}header #quit:hover{background:#33245c}
+#stages,#drill{width:min(820px,calc(100vw - 32px));max-height:calc(100vh - 32px);margin:auto;padding:16px 22px 20px;overflow:auto}
+:is(#stages,#drill,#namer) button{min-height:40px;padding:0 14px;border-radius:20px}:is(#stages,#drill,#namer) button:hover{background:#1d123814}:is(#stages,#drill,#namer) :is(.big,.big:hover),#drill .top [aria-pressed=true]{background:var(--ink);color:#fff}
+:is(#stages,#drill) .top{display:flex;justify-content:space-between;gap:12px}:is(#stages,#drill) h2{margin:14px 0 4px;font-size:clamp(26px,3.4vw,42px);line-height:1.1;font-weight:900;text-wrap:balance}
+.stages{display:flex;border:3px solid var(--ink);border-radius:16px;overflow:hidden}.stages div{padding:8px 10px;line-height:1.2;min-width:0}.stages div+div{border-left:3px solid var(--ink)}.stages span,.stages b{display:block;white-space:nowrap}.stages span{font-size:14px}.stages b{font-weight:900;font-size:18px}
+#stages .stages{margin:18px 0 12px}#solve .split:not(:empty){margin-top:16px}
+#stages table{width:100%;border-collapse:collapse}#stages :is(th,td){text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid #1d12381f}#stages .how{font-size:14px;margin-top:12px}
+#drill[open]{display:flex;flex-direction:column}#drill .acts{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+#drill .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));grid-auto-rows:max-content;gap:8px;overflow:auto;margin:0 -6px;padding:6px;min-height:140px}
+#drill .grid button{display:grid;justify-items:center;gap:1px;padding:8px 4px;border-radius:16px;line-height:1.25;background:#1d12380d}#drill .grid button:hover{background:#1d123820}#drill .grid [aria-pressed=true]{background:var(--yellow)!important;box-shadow:inset 0 0 0 3px var(--ink)}#drill .grid svg{width:60px;height:60px}#drill .grid span{font-size:14px}
+#namer form{display:grid;gap:10px;padding:8px 10px}#namer label{font-weight:900;font-size:22px}#name{border:3px solid var(--ink);border-radius:14px;padding:10px 14px;font-size:18px}
+#solve .alg:not(:empty){margin:-8px 0 16px}
 
 #solve{width:min(820px,calc(100vw - 32px));max-height:calc(100vh - 32px);margin:auto;padding:18px 26px 24px;overflow:auto}
 #solve button{min-height:40px;padding:0 14px;border-radius:20px}#solve button:hover:enabled{background:#1d123814}#solve button:disabled{opacity:.4;cursor:default}
@@ -140,5 +155,6 @@ dialog::backdrop{background:#1d123880}
 .bit{position:fixed;width:18px;height:18px;border-radius:5px;pointer-events:none;z-index:5}
 
 @media(max-height:780px) and (min-width:761px){#num{font-size:min(15vw,21vh)}#time{min-height:110px}#track{height:214px}#line{margin-top:2px}}
-@media(max-width:760px){header{padding:8px}header button{padding:0 9px}#chart,#solve,#avg{padding:16px}#avg li button{grid-template-columns:1.8em 4.4em 1fr 5.4em;gap:6px}#solve .top{flex-wrap:wrap}#solve .cubes{gap:10px;width:100%}#solve figure{flex:1}#solve figure svg{width:100%;height:auto}#scr{flex-direction:column;align-items:center}#moves{text-align:center}#steps{justify-content:center;margin:0}#net{position:static}body #mix{max-width:100%!important}#foot{flex-direction:column-reverse;align-items:stretch}#stats{gap:8px 24px}kbd{display:none}}
+@media(max-width:1180px){header{padding:8px 18px}header button{padding:0 10px}header>span{white-space:nowrap}kbd{display:none}}
+@media(max-width:760px){header>span{white-space:normal}header{padding:8px}header button{padding:0 9px}#chart,#solve,#avg,#stages,#drill{padding:16px}#steps{flex-wrap:wrap}.stages div{padding:6px}.stages b{font-size:15px}#stages :is(th,td){font-size:14px;padding-right:6px}#avg li button{grid-template-columns:1.8em 4.4em 1fr 5.4em;gap:6px}#solve .top{flex-wrap:wrap}#solve .cubes{gap:10px;width:100%}#solve figure{flex:1}#solve figure svg{width:100%;height:auto}#scr{flex-direction:column;align-items:center}#moves{text-align:center}#steps{justify-content:center;margin:0}#net{position:static}body #mix{max-width:100%!important}#foot{flex-direction:column-reverse;align-items:stretch}#stats{gap:8px 24px}kbd{display:none}}
 .still *,.still *::before{animation:none!important;transition:none!important}
