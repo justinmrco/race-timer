@@ -9,6 +9,7 @@ import * as store from './store';
 import { readBackup, toBackup } from './backup';
 import { AutoSave } from './autosave';
 import { ProgressView } from './progressView';
+import { ghostAt, raceFor, raceResult, type Ghost, type Race } from './ghost';
 import { HOLD_MS, Timer } from './timer';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -18,6 +19,7 @@ const moving = () => prefs.motion;
 const COLOURS = ['#fff', '#ff4b3e', '#19c46b', '#4d8dff', '#ffd92e', '#ff8b1f', '#19c46b', '#fff', '#ff4b3e'];
 const PARKED = 0.36; // where the cube waits on an empty track
 const CUBE_ART = '<rect width="44" height="44" rx="7" fill="#1d1238"/>' + COLOURS.map((c, i) => `<rect x="${4 + (i % 3) * 12.5}" y="${4 + Math.floor(i / 3) * 12.5}" width="11" height="11" rx="2.5" fill="${c}"/>`).join('');
+const RIVALS: Record<Ghost, string> = { average: 'Racing your average', best: 'Racing your best', off: 'No ghost' };
 const SHOWN = 60; // dots on the track
 
 let solves: Solve[] = [];
@@ -25,6 +27,9 @@ let selected: Solve | undefined;
 let editing = false;
 let progress = 0; // how far along the track the cube is, 0 to 1
 let scale = 2000; // hundredths of a second across the whole track
+
+let race: Race | null = null; // who is chasing this solve
+let raced: { solve: Solve; race: Race } | null = null; // the chase that just ended
 
 const inSession = () => solves.filter((s) => s.session === prefs.session);
 const sessions = () => [...new Set([...solves.map((s) => s.session), prefs.session])].sort((a, b) => a - b);
@@ -55,6 +60,16 @@ function roll() {
   document.querySelectorAll<HTMLElement>('.mark').forEach((m) => m.classList.toggle('past', progress * scale > Number(m.dataset.cs)));
 }
 
+/** The ghost behind (or ahead of) your cube at a moment of the solve. */
+function drawGhost(cs: number, now: number, r: Race | null) {
+  const el = $<SVGElement>('#ghost');
+  el.toggleAttribute('hidden', !r);
+  if (!r) return;
+  const at = Math.min(0.98, ghostAt(cs, r.target) / scale), bob = moving() && timer.phase === 'run' ? 4 * Math.sin(now / 160) : 0;
+  el.style.transform = `translate(${at * $('#track').clientWidth - 22}px,${18 + bob}px)`;
+  el.classList.toggle('ahead', cs > r.target); // it looks back at you once it is past
+}
+
 function inspectLine(now: number) {
   const s = (now - timer.inspectedAt) / 1000;
   return s < 8 ? 'Inspecting. Hold Space when you are ready' : s < 12 ? '8 seconds used' : s < 15 ? '12 seconds used, get ready' : s < 17 ? 'Late start: +2' : 'Too late: this solve will be a DNF';
@@ -69,6 +84,7 @@ function drawState() {
   if (timer.phase !== 'inspect') body.classList.remove('late');
   $('#line').textContent = timer.phase === 'run' ? '' : ready ? 'Let go to start' : held ? 'Keep holding'
     : timer.phase === 'inspect' ? inspectLine(performance.now())
+    : raced && selected === raced.solve ? raceResult(raced.race, selected, inSession())
     : selected ? remark(selected, inSession()) : 'Hold Space to solve, or tap it to inspect first';
 }
 
@@ -120,6 +136,7 @@ function draw() {
 
   const n = selected ? list.indexOf(selected) + 1 : 0;
   $('#session').textContent = `Session ${sessions().indexOf(prefs.session) + 1}, ${list.length} ${list.length === 1 ? 'solve' : 'solves'}`;
+  $('#rival').textContent = RIVALS[prefs.ghost];
   $('#say').textContent = selected ? `Solve ${n}, ${format(value(selected))}${selected.pen === '+2' ? ' with +2' : ''}. ${selected.scramble}` : '';
   $('#edit').classList.toggle('has', !!selected);
   $('#p2').setAttribute('aria-pressed', String(selected?.pen === '+2'));
@@ -137,6 +154,8 @@ function draw() {
     setTime(selected ? format(value(selected)) : '0.00');
     progress = selected ? at(finish(selected)) : PARKED;
     roll();
+    const ended = raced && selected === raced.solve ? raced : null;
+    drawGhost(ended ? finish(ended.solve) : 0, 0, ended?.race ?? null);
   }
   drawState();
 }
@@ -189,6 +208,8 @@ const timer = new Timer((cs: number, pen: Penalty) => {
   const s: Solve = { id: 0, session: prefs.session, at: Date.now(), cs, pen, scramble: scrambles.current() };
   solves.push(s);
   selected = s;
+  raced = race && { solve: s, race };
+  race = null;
   editing = false;
   save(() => keep(s));
   nextScramble();
@@ -232,6 +253,14 @@ function removeSelected() {
 }
 function goSession(id: number) { prefs.session = id; savePrefs(); select(inSession().at(-1)); }
 function toggle(key: 'focus' | 'net' | 'hideTime') { prefs[key] = !prefs[key]; savePrefs(); drawScramble(); draw(); }
+
+function setRival(mode: Ghost) {
+  prefs.ghost = mode;
+  savePrefs();
+  draw();
+  const r = raceFor(mode, inSession(), solves);
+  toast(mode === 'off' ? 'No ghost. You race alone' : r ? `The ghost catches you at ${format(r.target)}. Stop before it does` : 'The ghost joins after your first solve');
+}
 
 function setMotion(on: boolean) { prefs.motion = on; savePrefs(); draw(); if (on) party(); }
 
@@ -301,6 +330,7 @@ function commands(): Command[] {
   return [
     { name: 'Start a new session', run: () => { if (inSession().length) goSession(Date.now()); else toast('This session is already empty'); } },
     { name: 'See your progress', hint: 'chart', run: openProgress },
+    ...(['average', 'best', 'off'] as const).filter((m) => m !== prefs.ghost).map((m) => ({ name: m === 'off' ? 'Turn the ghost off' : `Race your ${m}`, hint: 'ghost', run: () => setRival(m) })),
     { name: prefs.focus ? 'Leave focus' : 'Focus', hint: 'hide averages and cube', run: () => toggle('focus') },
     { name: prefs.net ? 'Hide the scrambled cube' : 'Show the scrambled cube', hint: 'preview', run: () => toggle('net') },
     { name: prefs.hideTime ? 'Show the time while solving' : 'Hide the time while solving', run: () => toggle('hideTime') },
@@ -363,14 +393,14 @@ function press(t: number, from: 'key' | 'pointer') {
   holdTimer = window.setTimeout(() => { if (timer.held) { if (timer.phase === 'idle') setTime('0.00'); drawState(); } }, HOLD_MS + 5);
   drawState();
 }
-function release(t: number, from: 'key' | 'pointer') { if (from !== source) return; clearTimeout(holdTimer); timer.up(t); drawState(); drawClock(performance.now()); }
+function release(t: number, from: 'key' | 'pointer') { if (from !== source) return; clearTimeout(holdTimer); const before = timer.phase; timer.up(t); if (timer.phase === 'run' && before !== 'run') race = raceFor(prefs.ghost, inSession(), solves); drawState(); drawClock(performance.now()); }
 
 addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && timer.phase !== 'run') { e.preventDefault(); return openPalette(); }
   if (windowOpen()) return;
   if (e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
-  if (e.key === 'Escape') { timer.cancel(); return draw(); }
+  if (e.key === 'Escape') { timer.cancel(); race = null; return draw(); }
   if (timer.phase === 'run') { e.preventDefault(); return press(e.timeStamp, 'key'); }
   if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !timer.busy && undo) { e.preventDefault(); return undo(); }
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); return step(e.key === 'ArrowLeft' ? -1 : 1); }
@@ -398,6 +428,7 @@ $('#net').onclick = turnCube;
 $('#prev').onclick = () => step(-1);
 $('#next').onclick = () => step(1);
 $('#progress').onclick = openProgress;
+$('#rival').onclick = () => setRival(prefs.ghost === 'average' ? 'best' : prefs.ghost === 'best' ? 'off' : 'average');
 $('#focus').onclick = () => toggle('focus');
 $('#open').onclick = () => openPalette();
 $('#session').onclick = () => openPalette('session');
@@ -409,6 +440,7 @@ function drawClock(now: number) {
     setTime(prefs.hideTime ? '...' : format(cs));
     progress = Math.min(0.98, cs / scale);
     roll();
+    drawGhost(cs, now, race);
   } else if (timer.phase === 'inspect') {
     const left = 15 - (now - timer.inspectedAt) / 1000;
     setTime(left > 0 ? String(Math.ceil(left)) : left > -2 ? '+2' : 'DNF');

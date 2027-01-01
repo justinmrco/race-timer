@@ -41,6 +41,8 @@ body:not(.focus) #mix{max-width:calc(100% - var(--cube))}
 #track{position:relative;height:244px;margin:0 -28px}
 #track::before{content:"";position:absolute;inset:92px 0 auto;height:5px;background:var(--ink)}
 #cube{position:absolute;left:0;top:0;width:44px;height:44px;z-index:2;pointer-events:none}
+#ghost{position:absolute;left:0;top:0;width:44px;height:52px;overflow:visible;z-index:1;pointer-events:none}
+#ghost path,#ghost circle{transition:transform .3s var(--pop);transform-origin:50% 50%}#ghost.ahead circle{transform:translateX(-10px)}
 #track li{position:absolute}
 #track li button{display:block;width:20px;height:20px;margin-left:-10px;padding:0;border-radius:7px;background:#fff;border:3px solid var(--ink);transition:transform .25s var(--pop)}
 #track .fast button{background:#17c35c}
