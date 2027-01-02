@@ -4,7 +4,7 @@ import { format, type Solve } from './stats';
 
 // The chart is a hill: its ridge is your average, and the cube rolls down it as you get faster.
 const H = 350, PAD = { l: 50, r: 112, t: 44, b: 34 }, CUBE = 30;
-const INK = '#1d1238', PINK = '#ff6f9c';
+const INK = 'var(--ink)', FILL = 'var(--fill)'; // follow the theme
 const VIEWS: [View, string][] = [['solves', 'Solves'], ['sessions', 'Sessions'], ['days', 'Days']];
 const el = (tag: string, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
 const round = (cs: number) => (cs >= 6000 ? format(cs).replace('.00', '') : String(cs / 100));
@@ -124,7 +124,7 @@ export class ProgressView {
     this.home = this.list.findLastIndex((p) => p.avg !== null);
 
     const grid = ticks.map((t) => `<line x1="${PAD.l}" x2="${w - PAD.r}" y1="${y(t)}" y2="${y(t)}" stroke="${INK}" stroke-opacity=".13"/><text x="${PAD.l - 10}" y="${y(t) + 5}" text-anchor="end">${t % 100 ? format(t) : round(t)}</text>`).join('');
-    const hill = ridges.map((r) => `<path d="${r.path}L${r.to},${floor}L${r.from},${floor}Z" fill="${PINK}"/>`).join('');
+    const hill = ridges.map((r) => `<path d="${r.path}L${r.to},${floor}L${r.from},${floor}Z" fill="${FILL}"/>`).join('');
     const ridge = ridges.map((r) => `<path d="${r.path}" fill="none" stroke="${INK}" stroke-width="${solves ? 3 : 4}" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
 
     // Date labels: one where the day changes, skipping any that would touch.
@@ -138,7 +138,7 @@ export class ProgressView {
       return `<text x="${x(i)}" y="${H - 11}" text-anchor="middle">${new Date(p.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</text>`;
     }).join('');
 
-    const white = (i: number, v: number, r: number) => `<circle cx="${x(i)}" cy="${y(v)}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="2.5"/>`;
+    const white = (i: number, v: number, r: number) => `<circle cx="${x(i)}" cy="${y(v)}" r="${r}" fill="var(--paper)" stroke="${INK}" stroke-width="2.5"/>`;
     let marks = '';
     if (solves) marks = this.list.map((p, i) => (p.best !== null ? '' : `<circle cx="${x(i)}" cy="${y(p.solve!)}" r="${n > 120 ? 3 : 4}" fill="${INK}" fill-opacity=".3"/>`)).join('') + this.list.map((p, i) => (p.best !== null ? white(i, p.best, 5.5) : '')).join('');
     else {
@@ -152,12 +152,12 @@ export class ProgressView {
       return `<path d="M${fx},${fy}V${top}" stroke="${INK}" stroke-width="2.5"/><rect x="${left}" y="${top}" width="74" height="24" rx="5" fill="${INK}"/><text class="flag" x="${left + 9}" y="${top + 17}">Under ${round(f.under)}</text>`;
     }).join('');
 
-    const g = s.goal === null ? '' : `<line x1="${PAD.l}" x2="${w - PAD.r}" y1="${y(s.goal)}" y2="${y(s.goal)}" stroke="#fff" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/><text class="goal" x="${w - PAD.r + 24}" y="${y(s.goal) + 5}">Goal ${round(s.goal)}</text>`;
+    const g = s.goal === null ? '' : `<line x1="${PAD.l}" x2="${w - PAD.r}" y1="${y(s.goal)}" y2="${y(s.goal)}" stroke="var(--ghost)" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/><text class="goal" x="${w - PAD.r + 24}" y="${y(s.goal) + 5}">Goal ${round(s.goal)}</text>`;
     const last = this.home < 0 ? null : this.list[this.home].avg!;
     let ly = last === null ? 0 : y(last) - 8;
     if (s.goal !== null && last !== null && y(s.goal) - ly < 22) ly = y(s.goal) - 22;
     const label = last === null ? `<text x="${w / 2}" y="${PAD.t - 16}" text-anchor="middle">${solves ? `Your hill starts after ${12 - Math.min(11, n)} more ${n === 11 ? 'solve' : 'solves'}` : 'No finished solves here yet'}</text>` : `<text class="end" x="${w - PAD.r + 24}" y="${ly + 5}">${format(last)}</text>`;
-    svg.innerHTML = `${hill}${grid}${g}${marks}${ridge}${flags}${dates}${label}<circle class="pick" r="6" fill="${PINK}" stroke="${INK}" stroke-width="3" visibility="hidden"/>${last === null ? '' : `<g class="cube"><g transform="translate(${-CUBE / 2},${-CUBE - 1}) scale(${CUBE / 44})">${this.cube}</g></g>`}`;
+    svg.innerHTML = `${hill}${grid}${g}${marks}${ridge}${flags}${dates}${label}<circle class="pick" r="6" fill="${FILL}" stroke="${INK}" stroke-width="3" visibility="hidden"/>${last === null ? '' : `<g class="cube"><g transform="translate(${-CUBE / 2},${-CUBE - 1}) scale(${CUBE / 44})">${this.cube}</g></g>`}`;
     if (last === null) return;
     this.park(this.home);
     if (fresh && this.moving()) this.rollIn(svg.querySelector<SVGGElement>('.cube')!, ridges.at(-1)!.path, runs.at(-1)!.length > 1);

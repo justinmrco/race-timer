@@ -6,6 +6,7 @@
 <title>Race cube timer</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ff6f9c">
+<script>try{document.documentElement.style.cssText=localStorage.getItem("race-timer-paint")||""}catch{}</script>
 <link rel="icon" type="image/png" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
 </head>
@@ -13,12 +14,12 @@
 <div id="fill"></div>
 <header>
   <span><button id="session" title="Change or name your session"></button><button id="quit" hidden>Stop practice</button><button id="rival" title="Who chases you: your average, your best or nobody"></button></span>
-  <span><button id="auto" hidden></button><button id="progress">Progress</button><button id="splits" title="Where your time goes: cross, F2L, OLL and PLL">Splits</button><button id="practice" title="Practice PLL and OLL cases">Practice</button><button id="focus" aria-pressed="false" title="Hide everything but the essentials">Focus</button><button id="open">Search <kbd>Ctrl K</kbd></button></span>
+  <span><button id="auto" hidden></button><button id="progress">Progress</button><button id="splits" title="Where your time goes: cross, F2L, OLL and PLL">Splits</button><button id="practice" title="Practice PLL and OLL cases">Practice</button><button id="focus" aria-pressed="false" title="Hide everything but the essentials">Focus</button><button id="look" aria-label="Colors" title="Colors and dark mode"><i></i></button><button id="open">Search <kbd>Ctrl K</kbd></button></span>
 </header>
 <main>
   <section id="scr"><div id="mix"><button id="moves" title="Show or hide the scrambled cube"></button><div id="steps" role="group" aria-label="Scramble and time"><button id="prev" title="Previous scramble (left arrow key)">Previous</button><button id="next" title="Next scramble (right arrow key)">Next</button><button id="type" title="For times from another timer. Or just start typing the number">Type a time</button><span id="grip" hidden>Yellow on top, green in front</span></div></div><button id="net" title="Turn the cube around" hidden></button></section>
   <section id="time"><div id="num" role="timer"></div><form id="entry" hidden><input id="typed" inputmode="decimal" maxlength="9" placeholder="0.00" autocomplete="off" spellcheck="false" aria-label="Your time" aria-describedby="line"></form><p id="line"></p><div id="entry-acts" hidden><button id="keep" form="entry">Save</button><button id="giveup" type="button">Cancel</button></div></section>
-  <section id="track" aria-label="Solves in this session"><div id="ticks" aria-hidden="true"></div><div id="marks"></div><div id="pegs" aria-hidden="true"></div><ol></ol><svg id="ghost" viewBox="0 0 44 52" aria-hidden="true" hidden><path d="M3 48V20a17 17 0 0 1 38 0v28l-6.3-5-6.4 5-6.3-5-6.3 5-6.4-5z" fill="#fff" stroke="#1d1238" stroke-width="4" stroke-linejoin="round"/><circle cx="21" cy="21" r="3.6" fill="#1d1238"/><circle cx="33" cy="21" r="3.6" fill="#1d1238"/></svg><svg id="cube" viewBox="0 0 44 44" aria-hidden="true"></svg></section>
+  <section id="track" aria-label="Solves in this session"><div id="ticks" aria-hidden="true"></div><div id="marks"></div><div id="pegs" aria-hidden="true"></div><ol></ol><svg id="ghost" viewBox="0 0 44 52" aria-hidden="true" hidden><path d="M3 48V20a17 17 0 0 1 38 0v28l-6.3-5-6.4 5-6.3-5-6.3 5-6.4-5z" fill="var(--ghost)" stroke="var(--plastic)" stroke-width="4" stroke-linejoin="round"/><circle cx="21" cy="21" r="3.6" fill="var(--plastic)"/><circle cx="33" cy="21" r="3.6" fill="var(--plastic)"/></svg><svg id="cube" viewBox="0 0 44 44" aria-hidden="true"></svg></section>
   <section id="foot">
     <div id="edit"><button id="say" title="See this solve" aria-live="polite"></button><div><button id="p2">+2</button><button id="dnf">DNF</button><button id="del">Delete</button></div></div>
     <dl id="stats"></dl>
@@ -28,6 +29,7 @@
 <dialog id="stages" aria-label="Splits"></dialog>
 <dialog id="drill" aria-label="Practice"></dialog>
 <dialog id="namer" aria-label="Name this session"><form method="dialog"><label for="name">Name this session</label><input id="name" maxlength="40" autocomplete="off" placeholder="Slow practice"><div><button class="big" value="save">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form></dialog>
+<dialog id="colors" aria-label="Colors"></dialog>
 <dialog id="avg" aria-label="Solves in this average"></dialog>
 <dialog id="solve" aria-label="Solve details"></dialog>
 <dialog id="chart" aria-label="Progress"></dialog>

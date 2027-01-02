@@ -15,6 +15,8 @@ import { SplitsView, STAGES, goodSplits, standout } from './splits';
 import { ProgressView } from './progressView';
 import { ghostAt, raceFor, raceResult, type Ghost, type Race } from './ghost';
 import { AverageView, SIZES } from './averageView';
+import { applyTheme, isDark, onSystemChange, THEMES } from './themes';
+import { ThemeView } from './themeView';
 import { SolveView } from './solveView';
 import { HOLD_MS, REST_MS, Timer } from './timer';
 
@@ -24,7 +26,7 @@ const body = document.body;
 const moving = () => prefs.motion;
 const COLOURS = ['#fff', '#ff4b3e', '#19c46b', '#4d8dff', '#ffd92e', '#ff8b1f', '#19c46b', '#fff', '#ff4b3e'];
 const PARKED = 0.36; // where the cube waits on an empty track
-const CUBE_ART = '<rect width="44" height="44" rx="7" fill="#1d1238"/>' + COLOURS.map((c, i) => `<rect x="${4 + (i % 3) * 12.5}" y="${4 + Math.floor(i / 3) * 12.5}" width="11" height="11" rx="2.5" fill="${c}"/>`).join('');
+const CUBE_ART = '<rect width="44" height="44" rx="7" fill="var(--plastic)"/>' + COLOURS.map((c, i) => `<rect x="${4 + (i % 3) * 12.5}" y="${4 + Math.floor(i / 3) * 12.5}" width="11" height="11" rx="2.5" fill="${c}"/>`).join('');
 const RIVALS: Record<Ghost, string> = { average: 'Racing your average', best: 'Racing your best', off: 'No ghost' };
 const SHOWN = 60; // dots on the track
 
@@ -358,6 +360,17 @@ function setRival(mode: Ghost) {
   toast(mode === 'off' ? 'No ghost. You race alone' : r ? `The ghost catches you at ${format(r.target)}. Stop before it does` : 'The ghost joins after your first solve');
 }
 
+/** New colours spread over the page from where you pressed. */
+function setLook(change: Partial<Pick<typeof prefs, 'theme' | 'mode'>>, x = innerWidth / 2, y = innerHeight / 2) {
+  Object.assign(prefs, change);
+  savePrefs();
+  const paint = () => { applyTheme(prefs.theme, prefs.mode); themeView.draw(); };
+  if (!moving() || !document.startViewTransition) return paint();
+  document.startViewTransition(paint).ready.then(() => {
+    const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] }, { duration: 450, easing: 'ease-out', pseudoElement: '::view-transition-new(root)' });
+  }).catch(() => { /* skipped: the colours are in place anyway */ });
+}
 function setMotion(on: boolean) { prefs.motion = on; savePrefs(); draw(); if (on) party(); }
 
 async function addExtra(extra: Omit<Solve, 'id'>[]) {
@@ -417,7 +430,7 @@ $<HTMLInputElement>('#file').onchange = async (e) => {
 /* ---------- search box: everything the timer can do ---------- */
 type Command = { name: string; hint?: string; run: () => void };
 const palette = $<HTMLDialogElement>('#palette'), query = $<HTMLInputElement>('#q');
-const windowOpen = () => palette.open || chart.open || solveWindow.open || avgWindow.open || splitsWindow.open || drillWindow.open || namer.open || typing;
+const windowOpen = () => palette.open || chart.open || solveWindow.open || avgWindow.open || splitsWindow.open || drillWindow.open || namer.open || colorWindow.open || typing;
 const chart = $<HTMLDialogElement>('#chart'), progressView = new ProgressView(chart, moving, CUBE_ART);
 const solveWindow = $<HTMLDialogElement>('#solve'), solveView = new SolveView(solveWindow, {
   solve: () => selected, session: inSession, select, penalty: setPenalty, remove: () => { avgWindow.close(); removeSelected(); }, // closed, so Undo can be reached
@@ -425,6 +438,8 @@ const solveWindow = $<HTMLDialogElement>('#solve'), solveView = new SolveView(so
 });
 const splitsWindow = $<HTMLDialogElement>('#stages'), splitsView = new SplitsView(splitsWindow, () => solves, () => prefs.splits, () => setSplits(!prefs.splits));
 const drillWindow = $<HTMLDialogElement>('#drill'), drillView = new DrillView(drillWindow, () => drills, { get: () => prefs.picks, set: (p) => { prefs.picks = p; savePrefs(); } }, startPractice);
+const colorWindow = $<HTMLDialogElement>('#colors'), themeView = new ThemeView(colorWindow, () => prefs, setLook, CUBE_ART);
+const openColors = () => { if (!timer.busy && !windowOpen()) themeView.open(); };
 const openSplits = () => { if (!timer.busy && !windowOpen()) splitsView.open(); };
 const openPractice = (set?: CaseSet) => { if (!timer.busy && !windowOpen()) drillView.open(set); };
 const avgWindow = $<HTMLDialogElement>('#avg'), averageView = new AverageView(avgWindow, inSession, (s) => { select(s); solveView.open(); });
@@ -443,6 +458,8 @@ function commands(): Command[] {
     { name: 'Practice OLL', hint: '57 cases', run: () => openPractice('OLL') },
     { name: 'See your splits', hint: 'cross, F2L, OLL, PLL', run: openSplits },
     { name: prefs.splits ? 'Turn splits off' : 'Turn splits on', hint: 'tap after each stage', run: () => setSplits(!prefs.splits) },
+    { name: 'Change colors', hint: THEMES.find((t) => t.id === prefs.theme)?.name ?? '', run: openColors },
+    { name: isDark(prefs.mode) ? 'Light mode' : 'Dark mode', hint: 'colors', run: () => setLook({ mode: isDark(prefs.mode) ? 'light' : 'dark' }) },
     { name: 'Type a time', hint: 'from another timer', run: () => setTyping(true) },
     { name: 'See your progress', hint: 'chart', run: openProgress },
     ...(['average', 'best', 'off'] as const).filter((m) => m !== prefs.ghost).map((m) => ({ name: m === 'off' ? 'Turn the ghost off' : `Race your ${m}`, hint: 'ghost', run: () => setRival(m) })),
@@ -563,6 +580,7 @@ $('#practice').onclick = () => openPractice(practice?.deck.set);
 $('#quit').onclick = stopPractice;
 $('#rival').onclick = () => setRival(prefs.ghost === 'average' ? 'best' : prefs.ghost === 'best' ? 'off' : 'average');
 $('#focus').onclick = () => toggle('focus');
+$('#look').onclick = openColors;
 $('#open').onclick = () => openPalette();
 $('#session').onclick = () => openPalette('session');
 $('#moves').onclick = () => { if (deck().current()) { if (!prefs.focus) toggle('net'); } else { drawScramble(); refill(); } };
@@ -592,6 +610,7 @@ function frame(now: number) {
 }
 
 /* ---------- start ---------- */
+applyTheme(prefs.theme, prefs.mode);
 $('#cube').innerHTML = CUBE_ART;
 try { await load(); } catch (e) { console.error(e); toast('This browser is blocking storage, so solves will not be saved', '', undefined, true); }
 if (!prefs.session) { prefs.session = solves.at(-1)?.session ?? Date.now(); savePrefs(); }
@@ -601,7 +620,8 @@ draw();
 refill();
 requestAnimationFrame(frame);
 const update = registerSW({ onNeedRefresh: () => { newVersion = () => void update(true); toast('A new version is ready', 'Reload', newVersion, true); } });
-addEventListener('storage', (e) => { if (e.key === PREFS_KEY && adopt(e.newValue) && !timer.busy) draw(); });
+addEventListener('storage', (e) => { if (e.key === PREFS_KEY && adopt(e.newValue)) { applyTheme(prefs.theme, prefs.mode); if (!timer.busy) draw(); } });
+onSystemChange(() => { applyTheme(prefs.theme, prefs.mode); themeView.draw(); });
 if (otherTabs) otherTabs.onmessage = () => void refresh(); // the timer is open twice: show what the other one saved
 $('#auto').onclick = () => void autoClick();
 void auto.start().catch(console.error);

@@ -42,7 +42,7 @@ const colour = (c: string, yellowTop: boolean) => FACES[yellowTop ? FLIP[c] : c]
 export function caseSvg(setup: string, set: 'PLL' | 'OLL'): string {
   const s = applyScramble(setup), back = (x: string) => [...x.slice(0, 3)].reverse();
   const fill = (c: string) => (set === 'OLL' ? (c === 'U' ? FACES.D[3] : '#b9b4c6') : colour(c, true));
-  const box = (c: string, x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="${fill(c)}" stroke="#1d1238" stroke-width="1.5"/>`;
+  const box = (c: string, x: number, y: number, w: number, h: number) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="${fill(c)}" stroke="var(--plastic)" stroke-width="1.5"/>`;
   return `<svg viewBox="0 0 60 60" aria-hidden="true">${[...s.U].map((c, i) => box(c, 9 + (i % 3) * 14, 9 + Math.floor(i / 3) * 14, 14, 14)).join('')}${[0, 1, 2].map((i) => box(back(s.B)[i], 9 + i * 14, 2, 14, 5) + box(s.F[i], 9 + i * 14, 53, 14, 5) + box(s.L[i], 2, 9 + i * 14, 5, 14) + box(back(s.R)[i], 53, 9 + i * 14, 5, 14)).join('')}</svg>`;
 }
 
@@ -59,7 +59,7 @@ export function cubeSvg(scramble: string, view: keyof typeof VIEWS, yellowTop = 
   };
   const label = (view === 'front') !== yellowTop ? (yellowTop ? 'white, red and blue sides' : 'white, green and red sides') : yellowTop ? 'yellow, green and orange sides' : 'yellow, orange and blue sides';
   return `<svg viewBox="-2.8 -3.2 5.6 6.4" role="img" aria-label="The scrambled cube, ${label}"><g stroke-linejoin="round">` +
-    VIEWS[view].map((f) => `<polygon points="${quad(f, 0, 0, 3)}" fill="#1d1238" stroke="#1d1238" stroke-width=".16"/>`).join('') +
+    VIEWS[view].map((f) => `<polygon points="${quad(f, 0, 0, 3)}" fill="var(--plastic)" stroke="var(--plastic)" stroke-width=".16"/>`).join('') +
     VIEWS[view].map((f) => [...state[f]].map((c, i) =>
       `<polygon points="${quad(f, (i % 3) + 0.11, Math.floor(i / 3) + 0.11, 0.78)}" fill="${colour(c, yellowTop)}" stroke="${colour(c, yellowTop)}" stroke-width=".14"/>`).join('')).join('') + '</g></svg>';
 }

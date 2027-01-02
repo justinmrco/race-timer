@@ -9,6 +9,7 @@ A 3x3 timer where every solve is a race along a track. Works offline and keeps s
 - A ghost chases your cube and draws level exactly at your average (or best) time. Click `Racing your average` to change it.
 - Click an average to see the solves behind it, for your latest and your best.
 - `Splits`: tap after cross, F2L and OLL to see which stage costs you the most. Off until you turn it on.
+- Colors: nine themes, each with a light and a dark version (`src/themes.ts`; `tests/themes.test.ts` checks that all 18 are easy to read).
 - `Practice`: random scrambles for PLL and OLL cases, slow ones more often. Kept out of your sessions.
 - Click the session to name it.
 - Used another timer? Type the time: just press the number keys, then `Enter`.
